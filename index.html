@@ -471,12 +471,18 @@
     return createDefaultState();
   }
 
-  function saveState() {
+  function saveState(skipCloudPush) {
+    if (!skipCloudPush) {
+      state.lastModified = Date.now();
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) { /* ignore storage errors */ }
     applyAppearance();
     updateHeaderAndSidebarStats();
+    if (!skipCloudPush && state.settings && state.settings.autoCloudSync && state.settings.cloudSyncUrl && state.settings.cloudSyncUrl.trim().startsWith('https://')) {
+      scheduleAutoCloudPush();
+    }
   }
 
   function applyAppearance() {
@@ -4761,7 +4767,7 @@
               <div class="flex items-center justify-between gap-2">
                 <label class="flex items-center gap-2 font-bold cursor-pointer">
                   <input id="chk-auto-cloud" type="checkbox" ${state.settings.autoCloudSync ? 'checked' : ''} class="w-4 h-4 accent-blue-600" />
-                  <span>مزامنة تلقائية مع كل فاتورة</span>
+                  <span>مزامنة تلقائية مع كل تعديل وفاتورة</span>
                 </label>
                 <span class="text-[11px] text-slate-400">${state.settings.lastCloudSync ? `آخر مزامنة: ${esc(state.settings.lastCloudSync)}` : 'غير مربوط بعد'}</span>
               </div>
@@ -4879,18 +4885,18 @@
     document.getElementById('btn-show-script').addEventListener('click', openAppsScriptGuideModal);
     document.getElementById('inp-cloud-url').addEventListener('change', (e) => {
       state.settings.cloudSyncUrl = e.target.value.trim();
-      saveState();
+      saveState(true);
       setupAutoCloudPullTimer();
       renderSettings();
       showToast('تم حفظ رابط المزامنة السحابية', 'success');
     });
     document.getElementById('chk-auto-cloud').addEventListener('change', (e) => {
       state.settings.autoCloudSync = e.target.checked;
-      saveState();
+      saveState(true);
     });
     document.getElementById('chk-auto-cloud-pull').addEventListener('change', (e) => {
       state.settings.autoCloudPull = e.target.checked;
-      saveState();
+      saveState(true);
       setupAutoCloudPullTimer();
       renderSettings();
       if (e.target.checked) {
@@ -5164,7 +5170,16 @@
   }
 
   let autoCloudPullTimer = null;
+  let cloudPushTimer = null;
   let isCloudSyncing = false;
+
+  function scheduleAutoCloudPush() {
+    if (cloudPushTimer) clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => {
+      cloudPushTimer = null;
+      pushToCloud(true);
+    }, 1200);
+  }
 
   function getCloudDataSignature(st) {
     if (!st) return '';
@@ -5209,6 +5224,10 @@
   }
 
   async function pushToCloud(silent) {
+    if (cloudPushTimer) {
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = null;
+    }
     const url = (state.settings.cloudSyncUrl || '').trim();
     if (!url || !url.startsWith('https://')) {
       if (!silent) showToast('أدخل رابط Google Apps Script (يبدأ بـ https://) أولاً', 'warning');
@@ -5216,6 +5235,7 @@
     }
     isCloudSyncing = true;
     try {
+      if (!state.lastModified) state.lastModified = Date.now();
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -5223,7 +5243,7 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       state.settings.lastCloudSync = todayStr() + ' ' + nowTimeStr();
-      saveState();
+      saveState(true);
       if (!silent) { renderAll(); showToast('تم رفع النسخة الاحتياطية إلى Google Drive بنجاح', 'success'); }
     } catch (e) {
       if (!silent) showToast('تعذر الاتصال بالرابط (تأكد من تفعيل الصلاحية "Anyone" في Apps Script أو افتح الملف من متصفحك مباشرة)', 'error');
@@ -5239,7 +5259,7 @@
       return;
     }
     if (silent) {
-      if (isCloudSyncing || document.hidden) return;
+      if (isCloudSyncing || cloudPushTimer !== null || document.hidden) return;
       const modalEl = document.getElementById('modal-overlay');
       if (modalEl && !modalEl.classList.contains('hidden')) return;
       const activeEl = document.activeElement;
@@ -5252,6 +5272,9 @@
       const data = await res.json();
       const restored = data && data.payload ? data.payload : data;
       if (restored && Array.isArray(restored.products) && restored.settings) {
+        if (silent && restored.lastModified && state.lastModified && restored.lastModified < state.lastModified) {
+          return;
+        }
         if (silent && getCloudDataSignature(restored) === getCloudDataSignature(state)) {
           return;
         }
@@ -5263,7 +5286,7 @@
         state.settings.autoCloudPull = keepAutoPull;
         if (typeof state.settings.autoCloudSync !== 'boolean') state.settings.autoCloudSync = keepAutoCloud;
         state.settings.lastCloudSync = todayStr() + ' ' + nowTimeStr();
-        saveState();
+        saveState(true);
         renderAll();
         showToast(silent ? 'تم تحديث البيانات تلقائياً من السحابة' : 'تمت مزامنة وجلب أحدث بيانات الورشة من Google Drive بنجاح', 'success');
       } else if (!silent) {
