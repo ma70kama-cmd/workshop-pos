@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="كاشير الورشة" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23059669'/%3E%3Cstop offset='100%25' stop-color='%230f172a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='url(%23g)'/%3E%3Cpath d='M36 42h56v12H36zM36 62h36v10H36zM36 80h46v10H36z' fill='%23ffffff' opacity='0.92'/%3E%3Ccircle cx='88' cy='76' r='16' fill='%23fbbf24'/%3E%3Cpath d='M88 66v20M78 76h20' stroke='%230f172a' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
   <title>نظام كاشير وحسابات ورشة الليزر والدعاية والطباعة</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -1652,13 +1657,13 @@
             </div>
           </div>
 
-          <!-- Customer Select + Live Debt Badge + Quick Pay Button -->
+          <!-- Customer Select + Live Red Debt Alert + Quick Pay / Zero Buttons -->
           <div class="p-3 border-b border-slate-100 bg-slate-50 space-y-2">
             <div class="flex items-center gap-2">
-              <select id="pos-customer-select" class="flex-1 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white px-3 py-2 outline-none">
+              <select id="pos-customer-select" class="flex-1 text-xs sm:text-sm rounded-xl border ${selectedCustomer && selectedCustomer.debt > 0 ? 'border-rose-500 text-rose-700 font-bold bg-rose-50/40' : 'border-slate-300 bg-white'} px-3 py-2 outline-none">
                 <option value="">عميل نقدي سريع (بدون حساب)</option>
                 ${state.customers.map((c) => `
-                  <option value="${c.id}" ${posState.customerId === c.id ? 'selected' : ''}>${esc(c.name)}</option>
+                  <option value="${c.id}" ${posState.customerId === c.id ? 'selected' : ''}>${esc(c.name)}${c.debt > 0 ? ` — 🔴 مديونية: ${fmt(c.debt)}` : ''}</option>
                 `).join('')}
               </select>
               <button id="btn-pos-quick-customer" title="إضافة عميل جديد" class="p-2 rounded-xl bg-white border border-slate-300 hover:border-emerald-500 text-slate-600">
@@ -1666,17 +1671,20 @@
               </button>
             </div>
             ${selectedCustomer ? `
-              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${selectedCustomer.debt > 0 ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}">
+              <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border-2 ${selectedCustomer.debt > 0 ? 'bg-rose-50 border-rose-500 text-rose-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}">
                 <div class="text-xs flex items-center gap-1.5 flex-wrap">
-                  <span class="font-bold">${esc(selectedCustomer.name)}</span>
-                  <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${selectedCustomer.debt > 0 ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}">
-                    المديونية: ${fmt(selectedCustomer.debt)}
+                  <span class="font-extrabold">${esc(selectedCustomer.name)}</span>
+                  <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold ${selectedCustomer.debt > 0 ? 'bg-rose-600 text-white shadow-sm' : 'bg-emerald-600 text-white'}">
+                    ${selectedCustomer.debt > 0 ? `عليه مديونية: ${fmt(selectedCustomer.debt)}` : 'حسابه خالص (0)'}
                   </span>
                 </div>
-                <div class="flex items-center gap-1 shrink-0">
+                <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
                   ${selectedCustomer.debt > 0 ? `
-                    <button id="btn-pos-pay-debt" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1">
+                    <button id="btn-pos-pay-debt" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1">
                       <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> سداد دفعة
+                    </button>
+                    <button id="btn-pos-zero-debt" title="تصفير حساب العميل" class="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center gap-1">
+                      <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> تصفير
                     </button>
                   ` : ''}
                   <button id="btn-pos-cust-stmt" title="كشف حساب العميل" class="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">
@@ -1888,6 +1896,8 @@
 
     const payDebtBtn = document.getElementById('btn-pos-pay-debt');
     if (payDebtBtn) payDebtBtn.addEventListener('click', () => openPartialPayModal(posState.customerId));
+    const zeroDebtBtn = document.getElementById('btn-pos-zero-debt');
+    if (zeroDebtBtn) zeroDebtBtn.addEventListener('click', () => openZeroCustomerDebtModal(posState.customerId));
     const custStmtBtn = document.getElementById('btn-pos-cust-stmt');
     if (custStmtBtn) custStmtBtn.addEventListener('click', () => openStatementModal(posState.customerId));
 
@@ -3133,10 +3143,18 @@
                       <td class="px-4 py-3">
                         <div class="flex items-center justify-center gap-1.5 flex-wrap">
                           ${c.debt > 0 ? `
-                            <button data-pay-partial="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">+ إضافة دفعة</button>
-                            <button data-pay-full="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">سداد كامل</button>
+                            <button data-pay-partial="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">+ دفعة</button>
+                            <button data-zero-debt="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">تصفير الحساب</button>
                           ` : ''}
                           <button data-cust-statement="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">كشف حساب</button>
+                          <button data-edit-cust="${c.id}" class="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700" title="تعديل بيانات العميل">
+                            <i data-lucide="pencil" class="w-4 h-4"></i>
+                          </button>
+                          ${state.auth.role === 'manager' ? `
+                            <button data-del-cust="${c.id}" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700" title="حذف العميل">
+                              <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                          ` : ''}
                           <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="فتح واتساب">
                             <i data-lucide="message-circle" class="w-4 h-4"></i>
                           </a>
@@ -3153,14 +3171,20 @@
     `;
 
     document.getElementById('btn-add-customer').addEventListener('click', () => openCustomerModal());
-    document.querySelectorAll('[data-pay-full]').forEach((btn) => {
-      btn.addEventListener('click', () => recordCustomerPayment(btn.getAttribute('data-pay-full'), null));
+    document.querySelectorAll('[data-zero-debt]').forEach((btn) => {
+      btn.addEventListener('click', () => openZeroCustomerDebtModal(btn.getAttribute('data-zero-debt')));
     });
     document.querySelectorAll('[data-pay-partial]').forEach((btn) => {
       btn.addEventListener('click', () => openPartialPayModal(btn.getAttribute('data-pay-partial')));
     });
     document.querySelectorAll('[data-cust-statement]').forEach((btn) => {
       btn.addEventListener('click', () => openStatementModal(btn.getAttribute('data-cust-statement')));
+    });
+    document.querySelectorAll('[data-edit-cust]').forEach((btn) => {
+      btn.addEventListener('click', () => openCustomerModal(btn.getAttribute('data-edit-cust')));
+    });
+    document.querySelectorAll('[data-del-cust]').forEach((btn) => {
+      btn.addEventListener('click', () => openDeleteCustomerModal(btn.getAttribute('data-del-cust')));
     });
   }
 
@@ -3273,37 +3297,127 @@
     document.getElementById('btn-stmt-copy').addEventListener('click', () => copyToClipboard(waText));
   }
 
-  function openCustomerModal() {
+  function openCustomerModal(editId) {
+    const existing = editId ? state.customers.find((x) => x.id === editId) : null;
     openModal(
-      'إضافة عميل جديد',
+      existing ? `تعديل بيانات العميل: ${existing.name}` : 'إضافة عميل جديد',
       `<form id="form-new-customer" class="space-y-3">
-        <div><label class="block text-xs font-bold mb-1">اسم العميل / الشركة *</label><input id="c-name" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+        <div><label class="block text-xs font-bold mb-1">اسم العميل / الشركة *</label><input id="c-name" type="text" value="${existing ? esc(existing.name) : ''}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="block text-xs font-bold mb-1">رقم الواتساب / الهاتف</label><input id="c-phone" type="text" placeholder="2010..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
-          <div><label class="block text-xs font-bold mb-1">مديونية افتتاحية</label><input id="c-debt" type="number" min="0" value="" placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+          <div><label class="block text-xs font-bold mb-1">رقم الواتساب / الهاتف</label><input id="c-phone" type="text" dir="ltr" value="${existing ? esc(existing.phone || '') : ''}" placeholder="010..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+          <div><label class="block text-xs font-bold mb-1">${existing ? 'المديونية الحالية' : 'مديونية افتتاحية'}</label><input id="c-debt" type="number" step="0.01" dir="ltr" min="0" value="${existing ? existing.debt : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
         </div>
-        <div><label class="block text-xs font-bold mb-1">العنوان</label><input id="c-address" type="text" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
-        <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">حفظ العميل</button>
+        <div><label class="block text-xs font-bold mb-1">العنوان</label><input id="c-address" type="text" value="${existing ? esc(existing.address || '') : ''}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">${existing ? 'حفظ التعديلات' : 'حفظ العميل'}</button>
       </form>`
     );
     document.getElementById('form-new-customer').addEventListener('submit', (e) => {
       e.preventDefault();
-      const debt = Math.max(0, Number(document.getElementById('c-debt').value) || 0);
-      const newC = {
-        id: uid('C'),
-        name: document.getElementById('c-name').value.trim(),
-        phone: document.getElementById('c-phone').value.trim(),
-        address: document.getElementById('c-address').value.trim(),
-        debt,
-        totalPurchases: 0,
-        ledger: debt > 0 ? [{ date: todayStr(), type: 'رصيد افتتاحي سابق', debit: debt, credit: 0, balance: debt }] : []
-      };
-      state.customers.unshift(newC);
-      posState.customerId = newC.id;
+      const name = document.getElementById('c-name').value.trim();
+      const phone = document.getElementById('c-phone').value.trim();
+      const address = document.getElementById('c-address').value.trim();
+      const debt = Math.max(0, Math.round((Number(document.getElementById('c-debt').value) || 0) * 100) / 100);
+      if (existing) {
+        const diff = Math.round((debt - existing.debt) * 100) / 100;
+        existing.name = name;
+        existing.phone = phone;
+        existing.address = address;
+        if (diff !== 0) {
+          existing.debt = debt;
+          existing.ledger.push({
+            date: todayStr(),
+            type: 'تعديل رصيد يدوي',
+            debit: diff > 0 ? diff : 0,
+            credit: diff < 0 ? Math.abs(diff) : 0,
+            balance: debt
+          });
+        }
+        saveState();
+        closeModal();
+        renderAll();
+        showToast(`تم تعديل بيانات العميل: ${existing.name}`, 'success');
+      } else {
+        const newC = {
+          id: uid('C'),
+          name,
+          phone,
+          address,
+          debt,
+          totalPurchases: 0,
+          ledger: debt > 0 ? [{ date: todayStr(), type: 'رصيد افتتاحي سابق', debit: debt, credit: 0, balance: debt }] : []
+        };
+        state.customers.unshift(newC);
+        posState.customerId = newC.id;
+        saveState();
+        closeModal();
+        renderAll();
+        showToast(`تمت إضافة العميل: ${newC.name}`, 'success');
+      }
+    });
+  }
+
+  function openZeroCustomerDebtModal(customerId) {
+    const c = state.customers.find((x) => x.id === customerId);
+    if (!c || c.debt <= 0) return;
+    openModal(
+      `تصفير حساب العميل - ${c.name}`,
+      `<div class="space-y-3 text-xs">
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-center justify-between">
+          <span class="font-bold">المديونية الحالية المطلوب تصفيرها:</span>
+          <span class="text-base font-extrabold text-rose-700">${fmt(c.debt)}</span>
+        </div>
+        <p class="text-slate-600 leading-relaxed">اختر طريقة تصفير الحساب:</p>
+        <div class="space-y-2">
+          <button id="btn-zero-with-cash" class="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5">
+            <i data-lucide="banknote" class="w-4 h-4"></i> تصفير بالسداد (إضافة ${fmt(c.debt)} للخزنة)
+          </button>
+          <button id="btn-zero-writeoff" class="w-full py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 font-bold text-xs flex items-center justify-center gap-1.5">
+            <i data-lucide="eraser" class="w-4 h-4"></i> تصفير الحساب فقط (تسوية / خصم بدون إضافة للخزنة)
+          </button>
+        </div>
+      </div>`
+    );
+    document.getElementById('btn-zero-with-cash').addEventListener('click', () => {
+      closeModal();
+      recordCustomerPayment(c.id, null);
+    });
+    document.getElementById('btn-zero-writeoff').addEventListener('click', () => {
+      const oldDebt = c.debt;
+      c.debt = 0;
+      c.ledger.push({ date: todayStr(), type: 'تصفير وتسوية حساب (بدون خزنة)', debit: 0, credit: oldDebt, balance: 0 });
       saveState();
       closeModal();
       renderAll();
-      showToast(`تمت إضافة العميل: ${newC.name}`, 'success');
+      showToast(`تم تصفير حساب ${c.name} بنجاح (الرصيد الآن 0)`, 'success');
+    });
+  }
+
+  function openDeleteCustomerModal(customerId) {
+    if (state.auth.role !== 'manager') {
+      showToast('حذف العملاء متاح لصلاحية المدير فقط', 'warning');
+      return;
+    }
+    const c = state.customers.find((x) => x.id === customerId);
+    if (!c) return;
+    openModal(
+      'تأكيد حذف العميل',
+      `<div class="space-y-3 text-xs">
+        <p class="text-slate-700">هل أنت متأكد من حذف العميل <strong>${esc(c.name)}</strong> نهائياً؟</p>
+        ${c.debt > 0 ? `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold">تنبيه: هذا العميل عليه مديونية حالية قدرها ${fmt(c.debt)}!</div>` : ''}
+        <div class="flex gap-2">
+          <button id="btn-confirm-del-cust" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold">نعم، احذف العميل</button>
+          <button id="btn-cancel-del-cust" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">إلغاء</button>
+        </div>
+      </div>`
+    );
+    document.getElementById('btn-cancel-del-cust').addEventListener('click', closeModal);
+    document.getElementById('btn-confirm-del-cust').addEventListener('click', () => {
+      state.customers = state.customers.filter((x) => x.id !== customerId);
+      if (posState.customerId === customerId) posState.customerId = '';
+      saveState();
+      closeModal();
+      renderAll();
+      showToast(`تم حذف العميل ${c.name} بنجاح`, 'info');
     });
   }
 
@@ -5448,8 +5562,63 @@ function doGet(e) {
     }
   });
 
+  function setupPwaIconAndManifest() {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      const grad = ctx.createLinearGradient(0, 0, 512, 512);
+      grad.addColorStop(0, '#059669');
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(0, 0, 512, 512, 108) : ctx.fillRect(0, 0, 512, 512);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.fillRect(110, 145, 290, 44);
+      ctx.fillRect(110, 222, 195, 38);
+      ctx.fillRect(110, 294, 240, 38);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(356, 304, 70, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(356, 266);
+      ctx.lineTo(356, 342);
+      ctx.moveTo(318, 304);
+      ctx.lineTo(394, 304);
+      ctx.stroke();
+      const pngUrl = c.toDataURL('image/png');
+      const appleLink = document.createElement('link');
+      appleLink.rel = 'apple-touch-icon';
+      appleLink.href = pngUrl;
+      document.head.appendChild(appleLink);
+
+      const manifest = {
+        name: state.settings.shopName || 'كاشير وحسابات الورشة',
+        short_name: 'كاشير الورشة',
+        start_url: './',
+        display: 'standalone',
+        background_color: '#0f172a',
+        theme_color: '#059669',
+        icons: [{ src: pngUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const mLink = document.createElement('link');
+      mLink.rel = 'manifest';
+      mLink.href = URL.createObjectURL(blob);
+      document.head.appendChild(mLink);
+    } catch (e) { /* ignore manifest errors */ }
+  }
+
   renderAll();
   setupAutoCloudPullTimer();
+  setupPwaIconAndManifest();
 })();
 </script>
 </body>
