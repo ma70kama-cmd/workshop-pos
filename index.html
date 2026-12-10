@@ -184,6 +184,12 @@
           <span id="shift-label">وردية مفتوحة</span>
         </button>
 
+        <!-- Quick Cloud Sync Button -->
+        <button id="btn-header-sync" title="مزامنة فورية من السحابة" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">
+          <i id="header-sync-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5 text-sky-400"></i>
+          <span class="hidden sm:inline">مزامنة</span>
+        </button>
+
         <!-- Role Switcher -->
         <button id="btn-header-role" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">
           <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
@@ -5286,6 +5292,13 @@
   let autoCloudPullTimer = null;
   let cloudPushTimer = null;
   let isCloudSyncing = false;
+  let lastLocalPushAt = 0;
+  let lastAutoPullAttemptAt = 0;
+
+  function setHeaderSyncSpinning(spinning) {
+    const ic = document.getElementById('header-sync-icon');
+    if (ic) ic.classList.toggle('animate-spin', !!spinning);
+  }
 
   function scheduleAutoCloudPush() {
     if (cloudPushTimer) clearTimeout(cloudPushTimer);
@@ -5356,6 +5369,7 @@
         body: JSON.stringify({ action: 'save', updatedAt: todayStr() + ' ' + nowTimeStr(), payload: state })
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
+      lastLocalPushAt = Date.now();
       state.settings.lastCloudSync = todayStr() + ' ' + nowTimeStr();
       saveState(true);
       if (!silent) { renderAll(); showToast('تم رفع النسخة الاحتياطية إلى Google Drive بنجاح', 'success'); }
@@ -5374,31 +5388,33 @@
     }
     if (silent) {
       if (isCloudSyncing || cloudPushTimer !== null || document.hidden) return;
+      if (Date.now() - lastLocalPushAt < 4000) return;
       const modalEl = document.getElementById('modal-overlay');
       if (modalEl && !modalEl.classList.contains('hidden')) return;
       const activeEl = document.activeElement;
       if (activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName)) return;
     }
     isCloudSyncing = true;
+    lastAutoPullAttemptAt = Date.now();
+    setHeaderSyncSpinning(true);
     try {
-      const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=load');
+      const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=load&_t=' + Date.now(), { cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       const restored = data && data.payload ? data.payload : data;
       if (restored && Array.isArray(restored.products) && restored.settings) {
-        if (silent && restored.lastModified && state.lastModified && restored.lastModified < state.lastModified) {
-          return;
-        }
         if (silent && getCloudDataSignature(restored) === getCloudDataSignature(state)) {
           return;
         }
         const keepUrl = state.settings.cloudSyncUrl;
         const keepAutoPull = state.settings.autoCloudPull;
         const keepAutoCloud = state.settings.autoCloudSync;
+        const keepAuth = state.auth;
         state = restored;
         if (!state.settings.cloudSyncUrl) state.settings.cloudSyncUrl = keepUrl;
         state.settings.autoCloudPull = keepAutoPull;
         if (typeof state.settings.autoCloudSync !== 'boolean') state.settings.autoCloudSync = keepAutoCloud;
+        if (keepAuth && keepAuth.role) state.auth = keepAuth;
         state.settings.lastCloudSync = todayStr() + ' ' + nowTimeStr();
         saveState(true);
         renderAll();
@@ -5410,6 +5426,7 @@
       if (!silent) showToast('تعذر جلب البيانات من السحابة — تأكد من الرابط وإعدادات النشر', 'error');
     } finally {
       isCloudSyncing = false;
+      setHeaderSyncSpinning(false);
     }
   }
 
@@ -5495,6 +5512,15 @@ function doGet(e) {
   });
   document.getElementById('btn-appearance').addEventListener('click', openAppearanceModal);
   document.getElementById('btn-header-shift').addEventListener('click', openShiftModal);
+  document.getElementById('btn-header-sync').addEventListener('click', () => {
+    const url = (state.settings.cloudSyncUrl || '').trim();
+    if (!url || !url.startsWith('https://')) {
+      switchTab('settings');
+      showToast('أدخل رابط المزامنة السحابية في الإعدادات أولاً', 'info');
+      return;
+    }
+    pullFromCloud(false);
+  });
   document.getElementById('btn-header-role').addEventListener('click', () => openRoleModal());
   document.getElementById('btn-quick-backup').addEventListener('click', exportBackupJSON);
   document.getElementById('btn-modal-close').addEventListener('click', closeModal);
@@ -5616,9 +5642,24 @@ function doGet(e) {
     } catch (e) { /* ignore manifest errors */ }
   }
 
+  function triggerInstantCloudPull() {
+    if (!state.settings || !(state.settings.autoCloudPull || state.settings.autoCloudSync)) return;
+    const url = (state.settings.cloudSyncUrl || '').trim();
+    if (!url.startsWith('https://')) return;
+    if (Date.now() - lastAutoPullAttemptAt < 5000) return;
+    pullFromCloud(true);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) triggerInstantCloudPull();
+  });
+  window.addEventListener('focus', triggerInstantCloudPull);
+  window.addEventListener('pageshow', triggerInstantCloudPull);
+
   renderAll();
   setupAutoCloudPullTimer();
   setupPwaIconAndManifest();
+  setTimeout(triggerInstantCloudPull, 300);
 })();
 </script>
 </body>
