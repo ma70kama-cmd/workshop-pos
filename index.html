@@ -1659,7 +1659,7 @@
               const inCartQty = posState.cart.filter((c) => c.productId === p.id).reduce((sum, c) => sum + c.qty, 0);
               if (posState.viewMode === 'list') {
                 return `
-                  <button data-add-product="${p.id}" style="border-right: 4px solid ${catColor};" class="card-interactive ${inCartQty > 0 ? 'card-in-cart' : ''} w-full text-right bg-white rounded-2xl border border-slate-200 p-3 flex items-center justify-between gap-3 group">
+                  <div role="button" tabindex="0" data-add-product="${p.id}" style="border-right: 4px solid ${catColor};" class="card-interactive cursor-pointer ${inCartQty > 0 ? 'card-in-cart' : ''} w-full text-right bg-white rounded-2xl border border-slate-200 p-3 flex items-center justify-between gap-3 group">
                     <div class="flex items-center gap-3 min-w-0">
                       ${p.image ? `<img src="${p.image}" alt="${esc(p.name)}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />` : `<div class="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0"><i data-lucide="${isMetricUnit(uType) ? 'ruler' : 'package'}" class="w-5 h-5"></i></div>`}
                       <div class="min-w-0">
@@ -1671,20 +1671,23 @@
                         </div>
                       </div>
                     </div>
-                    <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="flex items-center gap-2 shrink-0">
                       <div class="text-left">
                         <div class="font-extrabold text-emerald-600 text-base">${fmt(tierPrice)}</div>
                         <div class="text-[11px] text-slate-400">${getTierLabel(posState.priceTier)}</div>
                       </div>
+                      <button type="button" data-edit-product-pos="${p.id}" title="تعديل الصنف" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 flex items-center justify-center transition">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                      </button>
                       <span class="w-9 h-9 rounded-xl btn-accent flex items-center justify-center shadow-sm">
                         <i data-lucide="${isMetricUnit(uType) && posState.priceTier !== 'carton' ? 'ruler' : 'plus'}" class="w-4 h-4"></i>
                       </span>
                     </div>
-                  </button>
+                  </div>
                 `;
               }
               return `
-                <button data-add-product="${p.id}" style="border-top: 3px solid ${catColor};" class="card-interactive ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between gap-2.5 group">
+                <div role="button" tabindex="0" data-add-product="${p.id}" style="border-top: 3px solid ${catColor};" class="card-interactive cursor-pointer ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between gap-2.5 group">
                   ${inCartQty > 0 ? `<span class="absolute -top-2 -left-2 px-2 py-0.5 rounded-full text-[11px] font-extrabold btn-accent shadow-md">بالسلة: ${fmtNum(inCartQty)}</span>` : ''}
                   <div>
                     ${p.image ? `<div class="w-full h-24 mb-2 rounded-xl overflow-hidden bg-slate-100 border border-slate-100"><img src="${p.image}" alt="${esc(p.name)}" class="w-full h-full object-cover" /></div>` : ''}
@@ -1694,16 +1697,21 @@
                     </div>
                     <div class="font-bold text-slate-900 text-sm sm:text-base leading-snug line-clamp-2">${esc(p.name)}</div>
                   </div>
-                  <div class="pt-2 border-t border-slate-100 flex items-end justify-between">
+                  <div class="pt-2 border-t border-slate-100 flex items-end justify-between gap-1">
                     <div>
                       <div class="text-[11px] text-slate-400">${posState.priceTier === 'carton' ? `لوح/كرتونة (${p.cartonQty} ${esc(unitShort(uType, p.unitName))})` : `سعر ${getTierLabel(posState.priceTier)} / ${esc(unitShort(uType, p.unitName))}`}</div>
                       <div class="font-extrabold text-emerald-600 text-base sm:text-lg">${fmt(tierPrice)}</div>
                     </div>
-                    <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white flex items-center justify-center transition shadow-sm">
-                      <i data-lucide="${isMetricUnit(uType) && posState.priceTier !== 'carton' ? 'ruler' : 'plus'}" class="w-4 h-4"></i>
-                    </span>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-edit-product-pos="${p.id}" title="تعديل الصنف" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 flex items-center justify-center transition">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white flex items-center justify-center transition shadow-sm">
+                        <i data-lucide="${isMetricUnit(uType) && posState.priceTier !== 'carton' ? 'ruler' : 'plus'}" class="w-4 h-4"></i>
+                      </span>
+                    </div>
                   </div>
-                </button>
+                </div>
               `;
             }).join('')}
           </div>
@@ -1801,6 +1809,7 @@
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                   </button>
                 </div>
+                <input data-cart-note="${item.key}" type="text" value="${esc(item.note || '')}" placeholder="ملاحظة للبند (مقاس، لون، تفصيلة)..." class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 outline-none focus:border-emerald-500" />
               </div>
             `).join('')}
           </div>
@@ -2060,6 +2069,12 @@
       });
     });
 
+    document.querySelectorAll('[data-edit-product-pos]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openProductModal(btn.getAttribute('data-edit-product-pos'));
+      });
+    });
     document.querySelectorAll('[data-add-product]').forEach((btn) => {
       btn.addEventListener('click', () => handleProductClick(btn.getAttribute('data-add-product')));
     });
@@ -2182,6 +2197,12 @@
       });
     });
 
+    document.querySelectorAll('[data-cart-note]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const item = posState.cart.find((c) => c.key === inp.getAttribute('data-cart-note'));
+        if (item) item.note = inp.value;
+      });
+    });
     document.querySelectorAll('[data-cart-del]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.getAttribute('data-cart-del');
@@ -2352,6 +2373,7 @@
         tier: item.tier,
         price: item.price,
         cost: item.cost,
+        note: (item.note || '').trim(),
         total: lineTotal
       };
     });
@@ -2544,7 +2566,7 @@
 
     const rowsHtml = invoice.items.map((it) => `
       <tr>
-        <td style="padding:3px 0;text-align:right;word-break:break-word;">${esc(it.name)}</td>
+        <td style="padding:3px 0;text-align:right;word-break:break-word;">${esc(it.name)}${it.note ? `<div style="font-size:10px;color:#444;margin-top:1px;">• ${esc(it.note)}</div>` : ''}</td>
         <td style="padding:3px 4px;text-align:center;white-space:nowrap;">${it.qty}</td>
         <td style="padding:3px 0;text-align:left;font-weight:bold;white-space:nowrap;">${fmtNum(it.total)}</td>
       </tr>
@@ -2699,7 +2721,7 @@
       `العميل: ${invoice.customerName}`,
       `طريقة الدفع: ${payLabelFull}`,
       '----------------',
-      ...invoice.items.map((it) => `• ${it.name} (${it.qty} × ${fmtNum(it.price)}) = ${fmt(it.total)}`),
+      ...invoice.items.map((it) => `• ${it.name}${it.note ? ` (${it.note})` : ''} [${it.qty} × ${fmtNum(it.price)}] = ${fmt(it.total)}`),
       '----------------',
       `قيمة الفاتورة الحالية: *${fmt(invoice.total)}*`,
       invPaid > 0 && invRem > 0 ? `المدفوع الآن: ${fmt(invPaid)}` : '',
@@ -2735,7 +2757,7 @@
           <tbody class="divide-y divide-slate-200">
             ${invoice.items.map((it) => `
               <tr>
-                <td class="py-1.5 px-1">${esc(it.name)}</td>
+                <td class="py-1.5 px-1">${esc(it.name)}${it.note ? `<div class="text-[10px] text-slate-500">• ${esc(it.note)}</div>` : ''}</td>
                 <td class="text-center py-1.5">${it.qty}</td>
                 <td class="text-left py-1.5 px-1 font-bold">${fmtNum(it.total)}</td>
               </tr>
@@ -2758,7 +2780,7 @@
         <div class="text-center font-extrabold text-xs pb-1 border-b border-slate-900 mb-1.5">${esc(state.settings.shopName)} • ${esc(invoice.id)}</div>
         <div class="flex justify-between text-[10px] mb-1.5"><span>${esc(invoice.customerName)}</span><span>${esc(invoice.date)}</span></div>
         <div class="space-y-0.5 text-[10.5px] border-b border-slate-400 pb-1.5 mb-1.5">
-          ${invoice.items.map((it) => `<div class="flex justify-between gap-1"><span class="truncate">${esc(it.name)} ×${it.qty}</span><span class="font-bold shrink-0">${fmtNum(it.total)}</span></div>`).join('')}
+          ${invoice.items.map((it) => `<div class="flex justify-between gap-1"><span class="truncate">${esc(it.name)}${it.note ? ` (${esc(it.note)})` : ''} ×${it.qty}</span><span class="font-bold shrink-0">${fmtNum(it.total)}</span></div>`).join('')}
         </div>
         <div class="flex justify-between font-extrabold text-xs"><span>الإجمالي (${payLabels[invoice.paymentMethod] || ''}):</span><span>${fmt(invoice.total)}</span></div>
         ${customer && customer.debt > 0 ? `<div class="flex justify-between text-[10px] mt-0.5"><span>المديونية المتبقية:</span><strong>${fmt(customer.debt)}</strong></div>` : ''}
@@ -2787,7 +2809,7 @@
           <tbody>
             ${invoice.items.map((it) => `
               <tr>
-                <td class="py-1 pr-0.5">${esc(it.name)}</td>
+                <td class="py-1 pr-0.5">${esc(it.name)}${it.note ? `<div class="text-[10px] text-slate-500">• ${esc(it.note)}</div>` : ''}</td>
                 <td class="text-center py-1">${it.qty}</td>
                 <td class="text-left py-1 font-bold">${fmtNum(it.total)}</td>
               </tr>
@@ -3213,6 +3235,13 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+          <div class="p-3 border-b border-slate-200 bg-slate-50/70 flex items-center gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+              <input id="customers-search-input" type="text" placeholder="ابحث باسم العميل أو رقم الهاتف أو العنوان..." class="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm outline-none focus:border-emerald-500" />
+            </div>
+            <span id="customers-count-badge" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 shrink-0">${state.customers.length} عميل</span>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-right">
               <thead class="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
@@ -3223,7 +3252,7 @@
                   <th class="px-4 py-3 text-center">إجراءات سريعة</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100">
+              <tbody id="customers-tbody" class="divide-y divide-slate-100">
                 ${state.customers.length === 0 ? '<tr><td colspan="4" class="p-6 text-center text-slate-400 text-xs">لا يوجد عملاء مسجلون بعد — اضغط «إضافة عميل جديد» للبدء</td></tr>' : state.customers.map((c) => {
                   const quickMsg = `*${state.settings.shopName}*\nمرحباً أ/ ${c.name}\nملخص حسابكم الحالي:\n• إجمالي التعاملات: ${fmt(c.totalPurchases)}\n• المديونية المتبقية: *${fmt(c.debt)}*\nشكراً لتعاملكم معنا.`;
                   const waLink = buildWhatsAppUrl(c.phone, quickMsg);
@@ -3286,6 +3315,22 @@
     document.querySelectorAll('[data-del-cust]').forEach((btn) => {
       btn.addEventListener('click', () => openDeleteCustomerModal(btn.getAttribute('data-del-cust')));
     });
+    const custSearchInp = document.getElementById('customers-search-input');
+    if (custSearchInp) {
+      custSearchInp.addEventListener('input', () => {
+        const q = custSearchInp.value.trim().toLowerCase();
+        const rows = document.querySelectorAll('#customers-tbody tr');
+        let visibleCount = 0;
+        rows.forEach((tr) => {
+          if (tr.querySelector('td[colspan]')) return;
+          const match = !q || tr.textContent.toLowerCase().includes(q);
+          tr.style.display = match ? '' : 'none';
+          if (match) visibleCount++;
+        });
+        const badge = document.getElementById('customers-count-badge');
+        if (badge) badge.textContent = `${visibleCount} عميل`;
+      });
+    }
   }
 
   function recordCustomerPayment(customerId, amount) {
@@ -3574,6 +3619,13 @@
     if (tab === 'items') {
       sub.innerHTML = `
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+          <div class="p-3 border-b border-slate-200 bg-slate-50/70 flex items-center gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
+              <input id="inventory-search-input" type="text" placeholder="ابحث باسم الصنف أو الباركود أو القسم..." class="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm outline-none focus:border-emerald-500" />
+            </div>
+            <span id="inventory-count-badge" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 shrink-0">${state.products.length} صنف</span>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-xs sm:text-sm text-right">
               <thead class="bg-slate-50 text-slate-600 text-xs border-b border-slate-200">
@@ -3588,7 +3640,7 @@
                   <th class="px-3 py-3 text-center">إجراءات</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100">
+              <tbody id="inventory-tbody" class="divide-y divide-slate-100">
                 ${state.products.map((p) => {
                   const uType = p.unitType || 'piece';
                   return `
@@ -3632,6 +3684,21 @@
       document.querySelectorAll('[data-del-prod]').forEach((btn) => {
         btn.addEventListener('click', () => confirmDeleteProduct(btn.getAttribute('data-del-prod')));
       });
+      const invSearchInp = document.getElementById('inventory-search-input');
+      if (invSearchInp) {
+        invSearchInp.addEventListener('input', () => {
+          const q = invSearchInp.value.trim().toLowerCase();
+          const rows = document.querySelectorAll('#inventory-tbody tr');
+          let visibleCount = 0;
+          rows.forEach((tr) => {
+            const match = !q || tr.textContent.toLowerCase().includes(q);
+            tr.style.display = match ? '' : 'none';
+            if (match) visibleCount++;
+          });
+          const badge = document.getElementById('inventory-count-badge');
+          if (badge) badge.textContent = `${visibleCount} صنف`;
+        });
+      }
     } else if (tab === 'purchases') {
       sub.innerHTML = `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -3891,10 +3958,10 @@
           <div class="col-span-2 sm:col-span-1"><label class="block text-xs font-bold mb-1">القسم / التصنيف <span class="text-slate-400 font-normal">(اختياري)</span></label><input id="p-cat" type="text" value="${esc(p ? p.category : '')}" placeholder="مثال: تقطيع ليزر / طباعة" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
         </div>
         <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-          <div class="text-[11px] text-slate-500 font-semibold">الأسعار والمخزون (كلها اختيارية — اكتب اللي محتاجه بس وسيب الباقي فاضي)</div>
+          <div class="text-[11px] text-slate-500 font-semibold">التسعير والمخزون (سعر البيع القطاعي إجباري * وباقي الخانات اختيارية)</div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div><label class="block text-[11px] font-bold mb-1">التكلفة</label><input id="p-cost" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.cost : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
-            <div><label class="block text-[11px] font-bold mb-1">قطاعي</label><input id="p-retail" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.retail : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+            <div><label class="block text-[11px] font-bold mb-1">سعر البيع (قطاعي) <span class="text-rose-600">*</span></label><input id="p-retail" type="number" dir="ltr" step="0.01" min="0" required value="${p ? p.retail : ''}" placeholder="مطلوب" class="w-full rounded-xl border border-emerald-400 bg-white px-2.5 py-2 text-sm font-bold" /></div>
             <div><label class="block text-[11px] font-bold mb-1">جملة</label><input id="p-whole" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.wholesale : ''}" placeholder="اختياري" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
             <div><label class="block text-[11px] font-bold mb-1">لوح/كرتونة</label><input id="p-carton" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.cartonPrice : ''}" placeholder="اختياري" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
           </div>
