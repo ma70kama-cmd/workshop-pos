@@ -384,7 +384,8 @@
         laserMinuteRate: 5,
         fontSize: 'lg',
         soundEnabled: true,
-        showTodayStrip: true
+        showTodayStrip: true,
+        cartRepeatMode: 'merge'
       },
       auth: {
         role: 'manager',
@@ -472,6 +473,7 @@
           if (!parsed.settings.fontSize) parsed.settings.fontSize = 'lg';
           if (typeof parsed.settings.soundEnabled !== 'boolean') parsed.settings.soundEnabled = true;
           if (typeof parsed.settings.showTodayStrip !== 'boolean') parsed.settings.showTodayStrip = true;
+          if (parsed.settings.cartRepeatMode !== 'separate' && parsed.settings.cartRepeatMode !== 'merge') parsed.settings.cartRepeatMode = 'merge';
           if (!Array.isArray(parsed.jobOrders)) parsed.jobOrders = [];
           if (!Array.isArray(parsed.quotations)) parsed.quotations = [];
           if (!Array.isArray(parsed.heldCarts)) parsed.heldCarts = [];
@@ -973,7 +975,10 @@
     const tier = forcedTier || posState.priceTier;
     const unitsPerStep = tier === 'carton' ? p.cartonQty : 1;
 
-    const existing = posState.cart.find((c) => !c.isCustomMetric && c.productId === p.id && c.tier === tier);
+    const repeatMode = state.settings.cartRepeatMode || 'merge';
+    const existing = repeatMode === 'merge'
+      ? posState.cart.find((c) => !c.isCustomMetric && c.productId === p.id && c.tier === tier)
+      : null;
     const currentUsedUnits = posState.cart
       .filter((c) => c.productId === p.id)
       .reduce((s, c) => s + (c.isCustomMetric ? c.stockUnits : c.qty * (c.tier === 'carton' ? p.cartonQty : 1)), 0);
@@ -987,7 +992,7 @@
       existing.qty += 1;
     } else {
       posState.cart.push({
-        key: p.id + '_' + tier,
+        key: repeatMode === 'separate' ? uid('LINE') : (p.id + '_' + tier),
         productId: p.id,
         name: p.name,
         unitType: p.unitType || 'piece',
@@ -1552,18 +1557,22 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button id="btn-open-metric-calc" class="py-2.5 px-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
                 <i data-lucide="ruler" class="w-4 h-4 text-teal-600 shrink-0"></i>
-                <span class="truncate">حاسبة المقاسات المترية</span>
+                <span class="truncate">حاسبة المقاسات</span>
               </button>
               <button id="btn-open-box-calc" class="py-2.5 px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
                 <i data-lucide="box" class="w-4 h-4 text-indigo-600 shrink-0"></i>
-                <span class="truncate">حاسبة البوكسات المكعبة</span>
+                <span class="truncate">حاسبة البوكسات</span>
               </button>
-              <button id="btn-quick-item" title="إضافة صنف أو خدمة سريعة (F3)" class="py-2.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
+              <button id="btn-quick-item" title="إضافة صنف أو خدمة سريعة للفاتورة فقط (F3)" class="py-2.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
                 <i data-lucide="zap" class="w-4 h-4 text-amber-600 shrink-0"></i>
                 <span class="truncate">+ صنف سريع</span>
+              </button>
+              <button id="btn-pos-add-product" title="إضافة صنف جديد وحفظه في المخزون" class="py-2.5 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
+                <i data-lucide="package-plus" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                <span class="truncate">+ صنف للمخزون</span>
               </button>
             </div>
 
@@ -1899,6 +1908,8 @@
     document.getElementById('btn-open-metric-calc').addEventListener('click', () => openMetricCalcModal());
     document.getElementById('btn-open-box-calc').addEventListener('click', () => openBoxCalcModal());
     document.getElementById('btn-quick-item').addEventListener('click', openQuickItemModal);
+    const posAddProdBtn = document.getElementById('btn-pos-add-product');
+    if (posAddProdBtn) posAddProdBtn.addEventListener('click', () => openProductModal());
 
     const payDebtBtn = document.getElementById('btn-pos-pay-debt');
     if (payDebtBtn) payDebtBtn.addEventListener('click', () => openPartialPayModal(posState.customerId));
@@ -2027,7 +2038,21 @@
           renderPOS(document.getElementById('main-content'));
           if (window.lucide) window.lucide.createIcons();
         } else {
-          addToCart(item.productId, item.tier);
+          const p = state.products.find((x) => x.id === item.productId);
+          if (p) {
+            const step = item.tier === 'carton' ? p.cartonQty : 1;
+            const used = posState.cart
+              .filter((c) => c.productId === p.id)
+              .reduce((s, c) => s + (c.isCustomMetric ? c.stockUnits : c.qty * (c.tier === 'carton' ? p.cartonQty : 1)), 0);
+            if (used + step > p.stock + 0.0001) {
+              showToast(`الرصيد المتاح من "${p.name}" هو ${fmtNum(p.stock)} ${esc(unitShort(p))} فقط`, 'error');
+              return;
+            }
+          }
+          item.qty += 1;
+          playPosSound('add');
+          renderPOS(document.getElementById('main-content'));
+          if (window.lucide) window.lucide.createIcons();
         }
       });
     });
@@ -4934,6 +4959,23 @@
           </div>
         </div>
 
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="list-plus" class="w-4 h-4 text-emerald-600"></i> طريقة إضافة البند المتكرر في الفاتورة
+            </h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">اختر ما يحدث عند الضغط على نفس الصنف أكثر من مرة داخل نفس الفاتورة.</p>
+          </div>
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl shrink-0">
+            <button type="button" data-repeat-mode="merge" class="px-3 py-2 rounded-lg text-xs font-bold transition ${(state.settings.cartRepeatMode || 'merge') === 'merge' ? 'btn-accent shadow-sm' : 'text-slate-600 hover:bg-white'}">
+              دمج في نفس البند (زيادة الكمية)
+            </button>
+            <button type="button" data-repeat-mode="separate" class="px-3 py-2 rounded-lg text-xs font-bold transition ${state.settings.cartRepeatMode === 'separate' ? 'btn-accent shadow-sm' : 'text-slate-600 hover:bg-white'}">
+              بند جديد منفصل
+            </button>
+          </div>
+        </div>
+
         ${isManager ? `
           <form id="form-shop-settings" class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
             <h3 class="font-bold text-sm text-slate-900">إعدادات الورشة والفاتورة والصلاحيات</h3>
@@ -5001,6 +5043,16 @@
     `;
 
     document.getElementById('btn-set-appearance').addEventListener('click', openAppearanceModal);
+    document.querySelectorAll('[data-repeat-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const mode = b.getAttribute('data-repeat-mode');
+        state.settings.cartRepeatMode = mode === 'separate' ? 'separate' : 'merge';
+        saveState();
+        renderSettings(container);
+        if (window.lucide) window.lucide.createIcons();
+        showToast(mode === 'separate' ? 'تم التفعيل: البند المتكرر ينزل في سطر جديد منفصل' : 'تم التفعيل: البند المتكرر يُدمج في نفس السطر بزيادة الكمية', 'success');
+      });
+    });
     document.getElementById('btn-set-shift-action').addEventListener('click', openShiftModal);
     document.getElementById('chk-auto-download').addEventListener('change', (e) => {
       state.settings.autoDownloadOnSale = e.target.checked;
