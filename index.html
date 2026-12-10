@@ -2404,28 +2404,34 @@
       const iframe = document.createElement('iframe');
       iframe.id = 'pos-print-frame';
       iframe.style.position = 'fixed';
-      iframe.style.right = '0';
-      iframe.style.bottom = '0';
-      iframe.style.width = '0';
-      iframe.style.height = '0';
+      iframe.style.left = '-9999px';
+      iframe.style.top = '0';
+      iframe.style.width = '210mm';
+      iframe.style.height = '297mm';
       iframe.style.border = '0';
-      iframe.style.visibility = 'hidden';
+      iframe.style.opacity = '0';
+      iframe.style.pointerEvents = 'none';
       document.body.appendChild(iframe);
 
-      const doc = iframe.contentWindow.document;
+      const win = iframe.contentWindow;
+      const doc = win.document;
       doc.open();
       doc.write(htmlDoc);
       doc.close();
 
-      setTimeout(() => {
+      let printed = false;
+      const doPrint = () => {
+        if (printed) return;
+        printed = true;
         try {
-          iframe.contentWindow.focus();
-          iframe.contentWindow.print();
+          win.focus();
+          win.print();
         } catch (err) {
           window.print();
         }
-        setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 3000);
-      }, 250);
+      };
+      iframe.onload = () => setTimeout(doPrint, 180);
+      setTimeout(doPrint, 450);
     } catch (e) {
       window.print();
     }
@@ -2462,7 +2468,7 @@
 <meta charset="UTF-8" />
 <title>فاتورة ${esc(invoice.id)}</title>
 <style>
-  @page { size: ${mm}mm auto; margin: 2mm; }
+  @page { margin: 2mm; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; width: 100%;
