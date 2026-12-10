@@ -120,6 +120,30 @@
       color: #ffffff !important;
     }
 
+    .card-interactive {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    }
+    .card-interactive:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.12);
+    }
+    @media (min-width: 1024px) {
+      aside#sidebar { transition: width 0.2s ease, transform 0.2s ease; }
+      body.sidebar-collapsed aside#sidebar { width: 4.5rem !important; }
+      body.sidebar-collapsed aside#sidebar .nav-label,
+      body.sidebar-collapsed aside#sidebar .nav-badge,
+      body.sidebar-collapsed aside#sidebar #sidebar-footer-box { display: none !important; }
+      body.sidebar-collapsed aside#sidebar [data-nav] { justify-content: center !important; padding-left: 0.5rem; padding-right: 0.5rem; }
+    }
+    body.dark-mode #modal-box {
+      background-color: var(--bg-card) !important;
+      border-color: var(--border-soft) !important;
+      box-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.65) !important;
+    }
+    body.dark-mode .card-interactive:hover {
+      box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.45);
+    }
+
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 999px; }
@@ -147,10 +171,16 @@
         <button id="btn-mobile-menu" class="lg:hidden p-2 rounded-lg hover:bg-slate-800 text-slate-200" aria-label="القائمة">
           <i data-lucide="menu" class="w-5 h-5"></i>
         </button>
+        <button id="btn-toggle-sidebar" title="طي / توسيع القائمة الجانبية" class="hidden lg:inline-flex p-2 rounded-lg hover:bg-slate-800 text-slate-300 hover:text-white transition" aria-label="طي القائمة">
+          <i data-lucide="panel-right-close" class="w-4 h-4"></i>
+        </button>
         <button id="btn-header-pos" title="الانتقال إلى شاشة نقطة البيع" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl btn-accent text-xs font-bold shrink-0 shadow-sm transition">
           <i data-lucide="shopping-cart" class="w-4 h-4"></i>
           <span>نقطة البيع</span>
         </button>
+        <div id="header-logo-wrap" class="hidden w-9 h-9 rounded-xl bg-white/95 border border-slate-700 p-0.5 shrink-0 items-center justify-center overflow-hidden shadow-sm">
+          <img id="header-logo-img" src="" alt="لوجو الورشة" class="w-full h-full object-contain" />
+        </div>
         <div class="truncate">
           <h1 id="header-shop-name" class="font-bold text-sm sm:text-base leading-tight truncate">ورشة الإبداع لليزر والدعاية والطباعة</h1>
           <p class="text-[11px] text-slate-400 hidden sm:block">كاشير وحسابات ومخزون وتسعير متري وحاسبة بوكسات</p>
@@ -212,7 +242,7 @@
     <!-- Right Sidebar (RTL) -->
     <aside id="sidebar" class="fixed lg:static inset-y-0 right-0 z-40 w-60 bg-slate-900 text-slate-200 flex flex-col border-l border-slate-800 transform translate-x-full lg:translate-x-0 transition-transform duration-200 pt-14 lg:pt-0">
       <nav id="main-nav" class="flex-1 p-3 space-y-1 overflow-y-auto"></nav>
-      <div class="p-3 border-t border-slate-800 text-xs text-slate-400 space-y-1">
+      <div id="sidebar-footer-box" class="p-3 border-t border-slate-800 text-xs text-slate-400 space-y-1">
         <div class="flex items-center justify-between">
           <span>الخزنة الحالية:</span>
           <span id="sidebar-treasury" class="font-bold text-emerald-400">0 ج.م</span>
@@ -385,7 +415,8 @@
         fontSize: 'lg',
         soundEnabled: true,
         showTodayStrip: true,
-        cartRepeatMode: 'merge'
+        cartRepeatMode: 'merge',
+        sidebarCollapsed: false
       },
       auth: {
         role: 'manager',
@@ -474,6 +505,7 @@
           if (typeof parsed.settings.soundEnabled !== 'boolean') parsed.settings.soundEnabled = true;
           if (typeof parsed.settings.showTodayStrip !== 'boolean') parsed.settings.showTodayStrip = true;
           if (parsed.settings.cartRepeatMode !== 'separate' && parsed.settings.cartRepeatMode !== 'merge') parsed.settings.cartRepeatMode = 'merge';
+          if (typeof parsed.settings.sidebarCollapsed !== 'boolean') parsed.settings.sidebarCollapsed = false;
           if (!Array.isArray(parsed.jobOrders)) parsed.jobOrders = [];
           if (!Array.isArray(parsed.quotations)) parsed.quotations = [];
           if (!Array.isArray(parsed.heldCarts)) parsed.heldCarts = [];
@@ -503,6 +535,7 @@
     const isDark = preset.mode === 'dark';
     state.settings.theme = preset.mode;
     document.body.classList.toggle('dark-mode', isDark);
+    document.body.classList.toggle('sidebar-collapsed', !!state.settings.sidebarCollapsed);
     const themeIcon = document.getElementById('theme-icon');
     if (themeIcon) {
       themeIcon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
@@ -871,14 +904,14 @@
         badge = `<i data-lucide="lock" class="w-3.5 h-3.5 text-slate-500"></i>`;
       }
       return `
-        <button data-nav="${item.id}" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+        <button data-nav="${item.id}" title="${item.label}" class="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
           active ? 'nav-active' : locked ? 'text-slate-500 hover:bg-slate-800/60' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
         }">
           <span class="flex items-center gap-2.5 truncate">
             <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
-            <span class="truncate">${item.label}</span>
+            <span class="nav-label truncate">${item.label}</span>
           </span>
-          ${badge}
+          <span class="nav-badge shrink-0">${badge}</span>
         </button>
       `;
     }).join('');
@@ -887,6 +920,18 @@
 
   function updateHeaderAndSidebarStats() {
     document.getElementById('header-shop-name').textContent = state.settings.shopName;
+    const logoWrap = document.getElementById('header-logo-wrap');
+    const logoImg = document.getElementById('header-logo-img');
+    if (logoWrap && logoImg) {
+      if (state.settings.logo) {
+        logoImg.src = state.settings.logo;
+        logoWrap.classList.remove('hidden');
+        logoWrap.classList.add('flex');
+      } else {
+        logoWrap.classList.add('hidden');
+        logoWrap.classList.remove('flex');
+      }
+    }
     const shiftBtn = document.getElementById('btn-header-shift');
     const shiftDot = document.getElementById('shift-dot');
     const shiftLabel = document.getElementById('shift-label');
@@ -1602,19 +1647,26 @@
               </div>
             ` : filtered.map((p) => {
               const tierPrice = getProductTierPrice(p, posState.priceTier);
+              const isOut = p.stock <= 0;
               const isLow = p.stock <= p.minStock;
+              const stockDot = isOut ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500';
+              const catPalette = ['#059669', '#4f46e5', '#d97706', '#0284c7', '#e11d48', '#7c3aed', '#0d9488'];
+              const catKey = String(p.category || 'عام');
+              let catHash = 0;
+              for (let i = 0; i < catKey.length; i++) catHash = ((catHash << 5) - catHash + catKey.charCodeAt(i)) | 0;
+              const catColor = catPalette[Math.abs(catHash) % catPalette.length];
               const uType = p.unitType || 'piece';
               const inCartQty = posState.cart.filter((c) => c.productId === p.id).reduce((sum, c) => sum + c.qty, 0);
               if (posState.viewMode === 'list') {
                 return `
-                  <button data-add-product="${p.id}" class="card-interactive ${inCartQty > 0 ? 'card-in-cart' : ''} w-full text-right bg-white rounded-2xl border border-slate-200 p-3 flex items-center justify-between gap-3 group">
+                  <button data-add-product="${p.id}" style="border-right: 4px solid ${catColor};" class="card-interactive ${inCartQty > 0 ? 'card-in-cart' : ''} w-full text-right bg-white rounded-2xl border border-slate-200 p-3 flex items-center justify-between gap-3 group">
                     <div class="flex items-center gap-3 min-w-0">
                       ${p.image ? `<img src="${p.image}" alt="${esc(p.name)}" class="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0" />` : `<div class="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 shrink-0"><i data-lucide="${isMetricUnit(uType) ? 'ruler' : 'package'}" class="w-5 h-5"></i></div>`}
                       <div class="min-w-0">
                         <div class="font-bold text-slate-900 text-sm sm:text-base truncate">${esc(p.name)}</div>
                         <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
                           <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${unitBadge(uType)}">${esc(unitShort(uType, p.unitName))}</span>
-                          <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${isLow ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}">رصيد: ${fmtNum(p.stock)}</span>
+                          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${isLow ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}"><span class="w-1.5 h-1.5 rounded-full ${stockDot}"></span>رصيد: ${fmtNum(p.stock)}</span>
                           ${inCartQty > 0 ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold btn-accent">بالسلة: ${fmtNum(inCartQty)}</span>` : ''}
                         </div>
                       </div>
@@ -1632,13 +1684,13 @@
                 `;
               }
               return `
-                <button data-add-product="${p.id}" class="card-interactive ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between gap-2.5 group">
+                <button data-add-product="${p.id}" style="border-top: 3px solid ${catColor};" class="card-interactive ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-2xl border border-slate-200 p-3.5 flex flex-col justify-between gap-2.5 group">
                   ${inCartQty > 0 ? `<span class="absolute -top-2 -left-2 px-2 py-0.5 rounded-full text-[11px] font-extrabold btn-accent shadow-md">بالسلة: ${fmtNum(inCartQty)}</span>` : ''}
                   <div>
                     ${p.image ? `<div class="w-full h-24 mb-2 rounded-xl overflow-hidden bg-slate-100 border border-slate-100"><img src="${p.image}" alt="${esc(p.name)}" class="w-full h-full object-cover" /></div>` : ''}
                     <div class="flex items-center justify-between gap-1 mb-1.5">
                       <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${unitBadge(uType)}">${esc(unitShort(uType, p.unitName))}</span>
-                      <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${isLow ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}">رصيد: ${fmtNum(p.stock)}</span>
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${isLow ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}"><span class="w-1.5 h-1.5 rounded-full ${stockDot}"></span>رصيد: ${fmtNum(p.stock)}</span>
                     </div>
                     <div class="font-bold text-slate-900 text-sm sm:text-base leading-snug line-clamp-2">${esc(p.name)}</div>
                   </div>
@@ -1783,22 +1835,33 @@
               </div>
             </div>
 
+            <div class="rounded-2xl bg-gradient-to-l from-slate-900 to-slate-800 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-sm">
+              <div>
+                <div class="text-[11px] text-slate-300 font-semibold">الإجمالي المطلوب للدفع</div>
+                <div class="text-[10px] text-slate-400">${posState.cart.length} ${posState.cart.length === 1 ? 'بند' : 'بنود'}${discount > 0 ? ` • خصم ${fmt(discount)}` : ''}</div>
+              </div>
+              <div class="text-xl sm:text-2xl font-black text-emerald-300 tracking-tight">${fmt(grandTotal)}</div>
+            </div>
+
             <div class="grid grid-cols-3 gap-1.5">
               ${[
-                { id: 'cash', label: 'نقدي', icon: 'banknote' },
-                { id: 'instapay', label: 'إنستاباي', icon: 'zap' },
-                { id: 'wallet', label: 'محفظة إلكترونية', icon: 'smartphone' },
-                { id: 'card', label: 'شبكة / فيزا', icon: 'credit-card' },
-                { id: 'credit', label: 'آجل / جزء نقدي', icon: 'clock' },
-                { id: 'installment', label: 'أقساط', icon: 'calendar-clock' }
-              ].map((m) => `
-                <button data-pay-method="${m.id}" class="py-2 px-1 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition ${
-                  posState.paymentMethod === m.id ? 'btn-accent border-transparent shadow-sm' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                }">
-                  <i data-lucide="${m.icon}" class="w-4 h-4"></i>
-                  <span class="truncate max-w-full">${m.label}</span>
-                </button>
-              `).join('')}
+                { id: 'cash', label: 'نقدي', icon: 'banknote', activeCls: 'bg-emerald-600 text-white border-emerald-600 shadow-sm', iconCls: 'text-emerald-600' },
+                { id: 'instapay', label: 'إنستاباي', icon: 'zap', activeCls: 'bg-violet-600 text-white border-violet-600 shadow-sm', iconCls: 'text-violet-600' },
+                { id: 'wallet', label: 'محفظة إلكترونية', icon: 'smartphone', activeCls: 'bg-amber-500 text-white border-amber-500 shadow-sm', iconCls: 'text-amber-600' },
+                { id: 'card', label: 'شبكة / فيزا', icon: 'credit-card', activeCls: 'bg-sky-600 text-white border-sky-600 shadow-sm', iconCls: 'text-sky-600' },
+                { id: 'credit', label: 'آجل / جزء نقدي', icon: 'clock', activeCls: 'bg-rose-600 text-white border-rose-600 shadow-sm', iconCls: 'text-rose-600' },
+                { id: 'installment', label: 'أقساط', icon: 'calendar-clock', activeCls: 'bg-indigo-600 text-white border-indigo-600 shadow-sm', iconCls: 'text-indigo-600' }
+              ].map((m) => {
+                const isAct = posState.paymentMethod === m.id;
+                return `
+                  <button data-pay-method="${m.id}" class="py-2 px-1 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1 transition ${
+                    isAct ? m.activeCls : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }">
+                    <i data-lucide="${m.icon}" class="w-4 h-4 ${isAct ? 'text-white' : m.iconCls}"></i>
+                    <span class="truncate max-w-full">${m.label}</span>
+                  </button>
+                `;
+              }).join('')}
             </div>
 
             ${posState.paymentMethod === 'cash' ? `
@@ -5544,6 +5607,11 @@ function doGet(e) {
   }
 
   document.getElementById('btn-mobile-menu').addEventListener('click', openMobileSidebar);
+  document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+    state.settings.sidebarCollapsed = !state.settings.sidebarCollapsed;
+    saveState(true);
+    applyAppearance();
+  });
   document.getElementById('btn-bnav-more').addEventListener('click', openMobileSidebar);
   document.querySelectorAll('[data-bnav]').forEach((b) => {
     b.addEventListener('click', () => switchTab(b.getAttribute('data-bnav')));
