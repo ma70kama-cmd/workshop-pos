@@ -3825,18 +3825,21 @@
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div class="col-span-2 sm:col-span-1"><label class="block text-xs font-bold mb-1">اسم الصنف / الخامة *</label><input id="p-name" type="text" required value="${esc(p ? p.name : '')}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
-          <div class="col-span-2 sm:col-span-1"><label class="block text-xs font-bold mb-1">القسم / التصنيف *</label><input id="p-cat" type="text" required value="${esc(p ? p.category : '')}" placeholder="مثال: تقطيع ليزر / طباعة" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+          <div class="col-span-2 sm:col-span-1"><label class="block text-xs font-bold mb-1">القسم / التصنيف <span class="text-slate-400 font-normal">(اختياري)</span></label><input id="p-cat" type="text" value="${esc(p ? p.category : '')}" placeholder="مثال: تقطيع ليزر / طباعة" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div><label class="block text-[11px] font-bold mb-1">التكلفة</label><input id="p-cost" type="number" step="0.01" min="0" required value="${p ? p.cost : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
-          <div><label class="block text-[11px] font-bold mb-1">قطاعي</label><input id="p-retail" type="number" step="0.01" min="0" required value="${p ? p.retail : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
-          <div><label class="block text-[11px] font-bold mb-1">جملة</label><input id="p-whole" type="number" step="0.01" min="0" required value="${p ? p.wholesale : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
-          <div><label class="block text-[11px] font-bold mb-1">لوح/كرتونة</label><input id="p-carton" type="number" step="0.01" min="0" required value="${p ? p.cartonPrice : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
-        </div>
-        <div class="grid grid-cols-3 gap-2">
-          <div><label class="block text-[11px] font-bold mb-1">وحدات اللوح/الكرتونة</label><input id="p-cqty" type="number" step="0.1" min="1" required value="${p ? p.cartonQty : ''}" placeholder="1" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
-          <div><label class="block text-[11px] font-bold mb-1">الرصيد الحالي</label><input id="p-stock" type="number" step="0.1" min="0" required value="${p ? p.stock : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
-          <div><label class="block text-[11px] font-bold mb-1">حد التنبيه</label><input id="p-min" type="number" step="0.1" min="0" required value="${p ? p.minStock : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm" /></div>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="text-[11px] text-slate-500 font-semibold">الأسعار والمخزون (كلها اختيارية — اكتب اللي محتاجه بس وسيب الباقي فاضي)</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div><label class="block text-[11px] font-bold mb-1">التكلفة</label><input id="p-cost" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.cost : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+            <div><label class="block text-[11px] font-bold mb-1">قطاعي</label><input id="p-retail" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.retail : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+            <div><label class="block text-[11px] font-bold mb-1">جملة</label><input id="p-whole" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.wholesale : ''}" placeholder="اختياري" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+            <div><label class="block text-[11px] font-bold mb-1">لوح/كرتونة</label><input id="p-carton" type="number" dir="ltr" step="0.01" min="0" value="${p ? p.cartonPrice : ''}" placeholder="اختياري" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="block text-[11px] font-bold mb-1">وحدات اللوح/الكرتونة</label><input id="p-cqty" type="number" dir="ltr" step="0.1" min="0.1" value="${p ? p.cartonQty : ''}" placeholder="1" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+            <div><label class="block text-[11px] font-bold mb-1">الرصيد الحالي</label><input id="p-stock" type="number" dir="ltr" step="0.1" min="0" value="${p ? p.stock : ''}" placeholder="مفتوح" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+            <div><label class="block text-[11px] font-bold mb-1">حد التنبيه</label><input id="p-min" type="number" dir="ltr" step="0.1" min="0" value="${p ? p.minStock : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
+          </div>
         </div>
         <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">حفظ بيانات الصنف</button>
       </form>`
@@ -3878,19 +3881,24 @@
       e.preventDefault();
       const chosenType = document.getElementById('p-unit').value;
       const customLabel = document.getElementById('p-unit-name').value.trim();
+      const retailVal = Number(document.getElementById('p-retail').value) || 0;
+      const wholeRaw = document.getElementById('p-whole').value.trim();
+      const cartonRaw = document.getElementById('p-carton').value.trim();
+      const cqtyVal = Math.max(0.1, Number(document.getElementById('p-cqty').value) || 1);
+      const stockRaw = document.getElementById('p-stock').value.trim();
       const obj = {
         id: p ? p.id : uid('P'),
-        barcode: document.getElementById('p-barcode').value.trim(),
+        barcode: document.getElementById('p-barcode').value.trim() || ('8001' + Math.floor(100 + Math.random() * 899)),
         unitType: chosenType,
         unitName: customLabel || unitShort(chosenType),
-        category: document.getElementById('p-cat').value.trim(),
+        category: document.getElementById('p-cat').value.trim() || 'عام',
         name: document.getElementById('p-name').value.trim(),
         cost: Number(document.getElementById('p-cost').value) || 0,
-        retail: Number(document.getElementById('p-retail').value) || 0,
-        wholesale: Number(document.getElementById('p-whole').value) || 0,
-        cartonPrice: Number(document.getElementById('p-carton').value) || 0,
-        cartonQty: Math.max(0.1, Number(document.getElementById('p-cqty').value) || 1),
-        stock: Math.max(0, Number(document.getElementById('p-stock').value) || 0),
+        retail: retailVal,
+        wholesale: wholeRaw === '' ? retailVal : (Number(wholeRaw) || 0),
+        cartonPrice: cartonRaw === '' ? Math.round(retailVal * cqtyVal * 100) / 100 : (Number(cartonRaw) || 0),
+        cartonQty: cqtyVal,
+        stock: stockRaw === '' ? (p ? p.stock : 9999) : Math.max(0, Number(stockRaw) || 0),
         minStock: Math.max(0, Number(document.getElementById('p-min').value) || 0),
         image: selectedImgData
       };
