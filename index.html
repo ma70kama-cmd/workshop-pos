@@ -520,6 +520,7 @@
   function saveState(skipCloudPush) {
     if (!skipCloudPush) {
       state.lastModified = Date.now();
+      state.pendingCloudSync = true;
     }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -5864,6 +5865,7 @@
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       lastLocalPushAt = Date.now();
+      state.pendingCloudSync = false;
       state.settings.lastCloudSync = todayStr() + ' ' + nowTimeStr();
       saveState(true);
       if (!silent) { renderAll(); showToast('تم رفع النسخة الاحتياطية إلى Google Drive بنجاح', 'success'); }
@@ -5881,8 +5883,14 @@
       return;
     }
     if (silent) {
+      if (state.pendingCloudSync) {
+        if (!isCloudSyncing && cloudPushTimer === null && state.settings && state.settings.autoCloudSync) {
+          pushToCloud(true);
+        }
+        return;
+      }
       if (isCloudSyncing || cloudPushTimer !== null || document.hidden) return;
-      if (Date.now() - lastLocalPushAt < 4000) return;
+      if (Date.now() - lastLocalPushAt < 15000) return;
       const modalEl = document.getElementById('modal-overlay');
       if (modalEl && !modalEl.classList.contains('hidden')) return;
       const activeEl = document.activeElement;
@@ -5896,7 +5904,11 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       const restored = data && data.payload ? data.payload : data;
+      if (silent && (state.pendingCloudSync || cloudPushTimer !== null || Date.now() - lastLocalPushAt < 15000)) {
+        return;
+      }
       if (restored && Array.isArray(restored.products) && restored.settings) {
+        restored.pendingCloudSync = false;
         if (silent && getCloudDataSignature(restored) === getCloudDataSignature(state)) {
           return;
         }
@@ -6142,9 +6154,14 @@ function doGet(e) {
   }
 
   function triggerInstantCloudPull() {
-    if (!state.settings || !(state.settings.autoCloudPull || state.settings.autoCloudSync)) return;
+    if (!state.settings) return;
     const url = (state.settings.cloudSyncUrl || '').trim();
     if (!url.startsWith('https://')) return;
+    if (state.pendingCloudSync && state.settings.autoCloudSync) {
+      if (!isCloudSyncing && cloudPushTimer === null) pushToCloud(true);
+      return;
+    }
+    if (!state.settings.autoCloudPull) return;
     if (Date.now() - lastAutoPullAttemptAt < 5000) return;
     pullFromCloud(true);
   }
