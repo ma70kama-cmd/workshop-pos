@@ -472,6 +472,7 @@
     paidCash: '',
     partialPaid: 0,
     partialMethod: 'cash',
+    customerSearch: '',
     isDelivery: false,
     deliveryAddress: '',
     deliveryFee: '',
@@ -1743,13 +1744,22 @@
             </div>
           </div>
 
-          <!-- Customer Select + Live Red Debt Alert + Quick Pay / Zero Buttons -->
+          <!-- Customer Search + Select + Live Red Debt Alert + Quick Pay / Zero Buttons -->
           <div class="p-3 border-b border-slate-100 bg-slate-50 space-y-2">
+            <div class="relative">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="pos-customer-search" type="text" value="${esc(posState.customerSearch || '')}" placeholder="ابحث عن العميل بالاسم أو التليفون..." class="w-full text-xs rounded-xl border border-slate-300 bg-white pr-8 pl-7 py-1.5 outline-none focus:border-emerald-500" />
+              <button type="button" id="btn-pos-clear-cust-search" title="مسح البحث" class="${posState.customerSearch ? '' : 'hidden '}absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1">×</button>
+            </div>
             <div class="flex items-center gap-2">
               <select id="pos-customer-select" class="flex-1 text-xs sm:text-sm rounded-xl border ${selectedCustomer && selectedCustomer.debt > 0 ? 'border-rose-500 text-rose-700 font-bold bg-rose-50/40' : 'border-slate-300 bg-white'} px-3 py-2 outline-none">
                 <option value="">عميل نقدي سريع (بدون حساب)</option>
-                ${state.customers.map((c) => `
-                  <option value="${c.id}" ${posState.customerId === c.id ? 'selected' : ''}>${esc(c.name)}${c.debt > 0 ? ` — 🔴 مديونية: ${fmt(c.debt)}` : ''}</option>
+                ${state.customers.filter((c) => {
+                  const cq = (posState.customerSearch || '').trim().toLowerCase();
+                  if (!cq) return true;
+                  return (c.name || '').toLowerCase().includes(cq) || (c.phone || '').toLowerCase().includes(cq) || c.id === posState.customerId;
+                }).map((c) => `
+                  <option value="${c.id}" ${posState.customerId === c.id ? 'selected' : ''}>${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''}${c.debt > 0 ? ` — 🔴 مديونية: ${fmt(c.debt)}` : ''}</option>
                 `).join('')}
               </select>
               <button id="btn-pos-quick-customer" title="إضافة عميل جديد" class="p-2 rounded-xl bg-white border border-slate-300 hover:border-emerald-500 text-slate-600">
@@ -2102,7 +2112,47 @@
       });
     }
 
+    const custSearchInp = document.getElementById('pos-customer-search');
+    const clearCustSearchBtn = document.getElementById('btn-pos-clear-cust-search');
     const custSel = document.getElementById('pos-customer-select');
+    function updateCustomerSelectOptions() {
+      if (!custSel) return;
+      const cq = (posState.customerSearch || '').trim().toLowerCase();
+      const matched = state.customers.filter((c) => {
+        if (!cq) return true;
+        return (c.name || '').toLowerCase().includes(cq) || (c.phone || '').toLowerCase().includes(cq) || c.id === posState.customerId;
+      });
+      custSel.innerHTML = `<option value="">عميل نقدي سريع (بدون حساب)</option>` + matched.map((c) => `
+        <option value="${c.id}" ${posState.customerId === c.id ? 'selected' : ''}>${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''}${c.debt > 0 ? ` — 🔴 مديونية: ${fmt(c.debt)}` : ''}</option>
+      `).join('');
+      if (clearCustSearchBtn) clearCustSearchBtn.classList.toggle('hidden', !posState.customerSearch);
+    }
+    if (custSearchInp) {
+      custSearchInp.addEventListener('input', (e) => {
+        posState.customerSearch = e.target.value;
+        updateCustomerSelectOptions();
+      });
+      custSearchInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && custSel) {
+          e.preventDefault();
+          const cq = (posState.customerSearch || '').trim().toLowerCase();
+          const firstMatch = state.customers.find((c) => (c.name || '').toLowerCase().includes(cq) || (c.phone || '').toLowerCase().includes(cq));
+          if (firstMatch) {
+            posState.customerId = firstMatch.id;
+            if (!posState.deliveryAddress) posState.deliveryAddress = firstMatch.address || '';
+            renderPOS(document.getElementById('main-content'));
+            if (window.lucide) window.lucide.createIcons();
+          }
+        }
+      });
+    }
+    if (clearCustSearchBtn) {
+      clearCustSearchBtn.addEventListener('click', () => {
+        posState.customerSearch = '';
+        if (custSearchInp) { custSearchInp.value = ''; custSearchInp.focus(); }
+        updateCustomerSelectOptions();
+      });
+    }
     if (custSel) {
       custSel.addEventListener('change', (e) => {
         posState.customerId = e.target.value;
@@ -2399,6 +2449,7 @@
     const remainingOnInvoice = Math.max(0, Math.round((grandTotal - paidNow) * 100) / 100);
     const newTotalDebt = Math.round((previousDebt + remainingOnInvoice) * 100) / 100;
 
+    const selectedCourierObj = posState.isDelivery ? (state.couriers.find((c) => c.id === posState.courierId) || state.couriers[0]) : null;
     const invoice = {
       id: invId,
       date: todayStr(),
@@ -2411,6 +2462,9 @@
       priceTier: posState.priceTier,
       subtotal: Math.round(subtotal * 100) / 100,
       discount,
+      isDelivery: !!posState.isDelivery,
+      courierName: selectedCourierObj ? selectedCourierObj.name : '',
+      deliveryAddress: posState.isDelivery ? (posState.deliveryAddress || (customer ? customer.address : '')) : '',
       deliveryFee,
       total: grandTotal,
       paid: paidNow,
@@ -2728,6 +2782,11 @@
       ? `جزئي (${PAY_LABELS[invoice.partialMethod] || 'نقدي'} + آجل)`
       : (payLabels[invoice.paymentMethod] || invoice.paymentMethod);
 
+    const delRecord = state.deliveries.find((d) => d.invoiceId === invoice.id);
+    const hasDelivery = !!(invoice.isDelivery || invoice.deliveryFee > 0 || delRecord);
+    const waCourierName = invoice.courierName || (delRecord ? delRecord.courierName : '');
+    const waDelAddress = invoice.deliveryAddress || (delRecord ? delRecord.address : '');
+
     const waText = [
       `*${state.settings.shopName}*`,
       `فاتورة رقم: ${invoice.id}`,
@@ -2735,9 +2794,13 @@
       `العميل: ${invoice.customerName}`,
       custPhone ? `تليفون العميل: ${custPhone}` : '',
       `طريقة الدفع: ${payLabelFull}`,
+      hasDelivery ? `التوصيل مع مندوب${waCourierName ? ` (${waCourierName})` : ''}: ${invoice.deliveryFee > 0 ? fmt(invoice.deliveryFee) : 'بدون رسوم إضافية'}` : '',
+      hasDelivery && waDelAddress ? `عنوان التوصيل: ${waDelAddress}` : '',
       '----------------',
       ...invoice.items.map((it) => `• ${it.name}${it.note ? ` (${it.note})` : ''} [${it.qty} × ${fmtNum(it.price)}] = ${fmt(it.total)}`),
       '----------------',
+      invoice.discount > 0 ? `الخصم: -${fmt(invoice.discount)}` : '',
+      hasDelivery ? `بند المندوب والتوصيل${waCourierName ? ` (${waCourierName})` : ''}: ${invoice.deliveryFee > 0 ? fmt(invoice.deliveryFee) : fmt(0)}` : '',
       `قيمة الفاتورة الحالية: *${fmt(invoice.total)}*`,
       invPaid > 0 && invRem > 0 ? `المدفوع الآن: ${fmt(invPaid)}` : '',
       invRem > 0 ? `المتبقي من الفاتورة: ${fmt(invRem)}` : '',
