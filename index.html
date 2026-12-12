@@ -5864,13 +5864,24 @@
         body: JSON.stringify({ action: 'save', updatedAt: todayStr() + ' ' + nowTimeStr(), payload: state })
       });
       if (!res.ok) throw new Error('HTTP ' + res.status);
+      const resText = await res.text();
+      let resJson = null;
+      try { resJson = JSON.parse(resText); } catch (_) {}
+      if (!resJson || resJson.ok !== true) {
+        throw new Error((resJson && resJson.error) ? resJson.error : 'تجاوز حجم البيانات حد الخلية في جوجل شيت (50,000 حرف) — حدّث كود Apps Script');
+      }
       lastLocalPushAt = Date.now();
       state.pendingCloudSync = false;
       state.settings.lastCloudSync = todayStr() + ' ' + nowTimeStr();
       saveState(true);
       if (!silent) { renderAll(); showToast('تم رفع النسخة الاحتياطية إلى Google Drive بنجاح', 'success'); }
     } catch (e) {
-      if (!silent) showToast('تعذر الاتصال بالرابط (تأكد من تفعيل الصلاحية "Anyone" في Apps Script أو افتح الملف من متصفحك مباشرة)', 'error');
+      const msg = e && e.message ? e.message : '';
+      if (msg.includes('50,000') || msg.includes('50000') || msg.includes('Apps Script')) {
+        showToast('تنبيه: لم يتم الرفع للسحابة لأن البيانات تجاوزت 50 ألف حرف — حدّث كود Apps Script من الإعدادات (بياناتك محفوظة محلياً بأمان)', 'error');
+      } else if (!silent) {
+        showToast('تعذر الاتصال بالرابط (تأكد من تفعيل الصلاحية "Anyone" في Apps Script أو افتح الملف من متصفحك مباشرة)', 'error');
+      }
     } finally {
       isCloudSyncing = false;
     }
@@ -5938,18 +5949,39 @@
 
   function openAppsScriptGuideModal() {
     const scriptCode = `function doPost(e) {
-  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Backup')
-    || SpreadsheetApp.getActiveSpreadsheet().insertSheet('Backup');
-  var body = e.postData.contents;
-  sheet.getRange('A1').setValue(new Date().toISOString());
-  sheet.getRange('B1').setValue(body);
-  return ContentService.createTextOutput(JSON.stringify({ ok: true }))
-    .setMimeType(ContentService.MimeType.JSON);
+  try {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Backup')
+      || SpreadsheetApp.getActiveSpreadsheet().insertSheet('Backup');
+    var body = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    var chunkSize = 40000;
+    var chunks = [];
+    for (var i = 0; i < body.length; i += chunkSize) {
+      chunks.push([body.slice(i, i + chunkSize)]);
+    }
+    if (chunks.length === 0) chunks.push(['{}']);
+    sheet.clearContents();
+    sheet.getRange('A1').setValue(new Date().toISOString());
+    sheet.getRange('A2').setValue(chunks.length);
+    sheet.getRange(1, 2, chunks.length, 1).setValues(chunks);
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, chunks: chunks.length, size: body.length }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
 }
 
 function doGet(e) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Backup');
-  var raw = sheet ? sheet.getRange('B1').getValue() : '{}';
+  if (!sheet) {
+    return ContentService.createTextOutput('{}').setMimeType(ContentService.MimeType.JSON);
+  }
+  var lastRow = sheet.getLastRow();
+  if (lastRow < 1) {
+    return ContentService.createTextOutput('{}').setMimeType(ContentService.MimeType.JSON);
+  }
+  var values = sheet.getRange(1, 2, lastRow, 1).getValues();
+  var raw = values.map(function(r) { return r[0] || ''; }).join('');
   return ContentService.createTextOutput(raw || '{}')
     .setMimeType(ContentService.MimeType.JSON);
 }`;
