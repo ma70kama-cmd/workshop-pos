@@ -54,19 +54,23 @@
     html.font-lg { font-size: 17.5px; }
     html.font-xl { font-size: 19px; }
     .card-interactive {
-      transition: transform 0.14s cubic-bezier(.2,.8,.2,1), box-shadow 0.16s ease, border-color 0.16s ease;
+      transition: transform 0.14s cubic-bezier(.2,.8,.2,1), box-shadow 0.18s ease, border-color 0.16s ease, background-color 0.16s ease;
     }
     .card-interactive:hover {
-      transform: translateY(-3px);
-      box-shadow: 0 12px 24px -8px var(--accent-ring);
+      transform: translateY(-3px) scale(1.015);
+      box-shadow: 0 10px 22px -6px var(--accent-ring);
       border-color: var(--accent);
     }
     .card-interactive:active {
-      transform: scale(0.97);
+      transform: scale(0.95);
     }
     .card-in-cart {
       border-color: var(--accent) !important;
+      background-color: #ecfdf5 !important;
       box-shadow: 0 0 0 2px var(--accent-ring);
+    }
+    body.dark-mode .card-in-cart {
+      background-color: rgba(16, 185, 129, 0.12) !important;
     }
     .cart-row-anim {
       transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
@@ -121,13 +125,7 @@
       color: #ffffff !important;
     }
 
-    .card-interactive {
-      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-    }
-    .card-interactive:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.12);
-    }
+
     @media (min-width: 1024px) {
       aside#sidebar { transition: width 0.2s ease, transform 0.2s ease; }
       body.sidebar-collapsed aside#sidebar { width: 4.5rem !important; }
@@ -1657,7 +1655,7 @@
             </div>
           </div>
 
-          <div class="${posState.viewMode === 'list' ? 'space-y-1.5' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2'}">
+          <div class="${posState.viewMode === 'list' ? 'space-y-1.5' : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-1.5'}">
             ${filtered.length === 0 ? `
               <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3">
                 <div class="text-slate-500 text-sm font-semibold">${state.products.length === 0 ? 'البرنامج جاهز وفارغ — ابدأ بإضافة أول صنف أو خامة لورشتك' : 'لا توجد أصناف مطابقة للبحث'}</div>
@@ -1699,29 +1697,36 @@
                   </div>
                 `;
               }
+              const showCardStepper = inCartQty > 0 && !(isMetricUnit(uType) && posState.priceTier !== 'carton');
               return `
-                <div role="button" tabindex="0" data-add-product="${p.id}" style="border-top: 3px solid ${catColor};" class="card-interactive cursor-pointer ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-xl border border-slate-200 p-2.5 flex flex-col justify-between gap-1.5 group">
-                  ${inCartQty > 0 ? `<span class="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold btn-accent shadow-sm">بالسلة: ${fmtNum(inCartQty)}</span>` : ''}
+                <div role="button" tabindex="0" data-add-product="${p.id}" style="border-top: 3px solid ${catColor};" class="card-interactive cursor-pointer ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-xl border border-slate-200 p-2 flex flex-col justify-between gap-1.5 group select-none">
+                  ${inCartQty > 0 && !showCardStepper ? `<span class="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold btn-accent shadow-sm">${fmtNum(inCartQty)}</span>` : ''}
                   <div>
-                    ${p.image ? `<div class="w-full h-16 mb-1.5 rounded-lg overflow-hidden bg-slate-100 border border-slate-100"><img src="${p.image}" alt="${esc(p.name)}" class="w-full h-full object-cover" /></div>` : ''}
-                    <div class="flex items-center justify-between gap-1 mb-1">
-                      <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${unitBadge(uType)}">${esc(unitShort(uType, p.unitName))}</span>
-                      <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${isLow ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}"><span class="w-1.5 h-1.5 rounded-full ${stockDot}"></span>${fmtNum(p.stock)}</span>
+                    ${p.image ? `<div class="w-full h-14 mb-1 rounded-lg overflow-hidden bg-slate-100 border border-slate-100"><img src="${p.image}" alt="${esc(p.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-200" /></div>` : ''}
+                    <div class="flex items-center justify-between gap-1 mb-0.5">
+                      <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold ${unitBadge(uType)}">${esc(unitShort(uType, p.unitName))}</span>
+                      <div class="flex items-center gap-1">
+                        <span title="الرصيد: ${fmtNum(p.stock)}" class="w-2 h-2 rounded-full ${stockDot} shrink-0"></span>
+                        <button type="button" data-edit-product-pos="${p.id}" title="تعديل الصنف" class="w-5 h-5 rounded-md bg-slate-100/80 hover:bg-blue-100 text-slate-500 hover:text-blue-700 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition">
+                          <i data-lucide="pencil" class="w-2.5 h-2.5"></i>
+                        </button>
+                      </div>
                     </div>
-                    <div class="font-bold text-slate-900 text-xs sm:text-sm leading-snug line-clamp-2">${esc(p.name)}</div>
+                    <div class="font-bold text-slate-900 text-xs leading-tight line-clamp-2 min-h-[2rem]">${esc(p.name)}</div>
                   </div>
-                  <div class="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1">
-                    <div class="min-w-0">
-                      <div class="font-extrabold text-emerald-600 text-sm sm:text-base leading-tight">${fmt(tierPrice)}</div>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button type="button" data-edit-product-pos="${p.id}" title="تعديل الصنف" class="w-6 h-6 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 flex items-center justify-center transition">
-                        <i data-lucide="pencil" class="w-3 h-3"></i>
-                      </button>
-                      <span class="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white flex items-center justify-center transition">
-                        <i data-lucide="${isMetricUnit(uType) && posState.priceTier !== 'carton' ? 'ruler' : 'plus'}" class="w-3.5 h-3.5"></i>
+                  <div class="pt-1 border-t border-slate-100 flex items-center justify-between gap-1">
+                    <div class="font-extrabold text-emerald-600 text-xs sm:text-sm leading-none truncate">${fmt(tierPrice)}</div>
+                    ${showCardStepper ? `
+                      <div class="inline-flex items-center gap-0.5 bg-white border border-emerald-300 rounded-lg p-0.5 shrink-0 shadow-sm">
+                        <button type="button" data-card-dec="${p.id}" title="إنقاص" class="w-5 h-5 rounded bg-rose-50 hover:bg-rose-500 hover:text-white text-rose-600 flex items-center justify-center font-extrabold text-xs transition">-</button>
+                        <span class="px-1 text-[11px] font-extrabold text-emerald-800">${fmtNum(inCartQty)}</span>
+                        <button type="button" data-card-inc="${p.id}" title="زيادة" class="w-5 h-5 rounded bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center font-extrabold text-xs transition">+</button>
+                      </div>
+                    ` : `
+                      <span class="w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white group-hover:scale-110 flex items-center justify-center transition shrink-0">
+                        <i data-lucide="${isMetricUnit(uType) && posState.priceTier !== 'carton' ? 'ruler' : 'plus'}" class="w-3 h-3"></i>
                       </span>
-                    </div>
+                    `}
                   </div>
                 </div>
               `;
@@ -2094,6 +2099,28 @@
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         openProductModal(btn.getAttribute('data-edit-product-pos'));
+      });
+    });
+    document.querySelectorAll('[data-card-inc]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        handleProductClick(btn.getAttribute('data-card-inc'));
+      });
+    });
+    document.querySelectorAll('[data-card-dec]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pid = btn.getAttribute('data-card-dec');
+        const idx = [...posState.cart].reverse().findIndex((c) => c.productId === pid && !c.isCustomMetric);
+        if (idx === -1) return;
+        const realIdx = posState.cart.length - 1 - idx;
+        if (posState.cart[realIdx].qty > 1) {
+          posState.cart[realIdx].qty -= 1;
+        } else {
+          posState.cart.splice(realIdx, 1);
+        }
+        renderPOS(document.getElementById('main-content'));
+        if (window.lucide) window.lucide.createIcons();
       });
     });
     document.querySelectorAll('[data-add-product]').forEach((btn) => {
