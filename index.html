@@ -3559,11 +3559,22 @@
     document.getElementById('btn-stmt-copy').addEventListener('click', () => copyToClipboard(waText));
   }
 
+  function normalizeCustomerName(str) {
+    return String(str || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .toLowerCase();
+  }
+
   function openCustomerModal(editId) {
     const existing = editId ? state.customers.find((x) => x.id === editId) : null;
     openModal(
       existing ? `تعديل بيانات العميل: ${existing.name}` : 'إضافة عميل جديد',
       `<form id="form-new-customer" class="space-y-3">
+        <div id="c-dup-alert" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs space-y-2"></div>
         <div><label class="block text-xs font-bold mb-1">اسم العميل / الشركة *</label><input id="c-name" type="text" value="${existing ? esc(existing.name) : ''}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
         <div class="grid grid-cols-2 gap-3">
           <div><label class="block text-xs font-bold mb-1">رقم الواتساب / الهاتف</label><input id="c-phone" type="text" dir="ltr" value="${existing ? esc(existing.phone || '') : ''}" placeholder="010..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
@@ -3575,10 +3586,43 @@
     );
     document.getElementById('form-new-customer').addEventListener('submit', (e) => {
       e.preventDefault();
-      const name = document.getElementById('c-name').value.trim();
+      const name = document.getElementById('c-name').value.trim().replace(/\s+/g, ' ');
       const phone = document.getElementById('c-phone').value.trim();
       const address = document.getElementById('c-address').value.trim();
       const debt = Math.max(0, Math.round((Number(document.getElementById('c-debt').value) || 0) * 100) / 100);
+
+      const normName = normalizeCustomerName(name);
+      const normPhone = normalizeWhatsAppPhone(phone);
+      const dupByName = state.customers.find((c) => (!existing || c.id !== existing.id) && normalizeCustomerName(c.name) === normName);
+      const dupByPhone = normPhone ? state.customers.find((c) => (!existing || c.id !== existing.id) && normalizeWhatsAppPhone(c.phone) === normPhone) : null;
+      const dupCustomer = dupByName || dupByPhone;
+
+      if (dupCustomer) {
+        const reason = dupByName && dupByPhone
+          ? 'الاسم ورقم التليفون مسجّلين بالفعل'
+          : (dupByName ? 'هذا الاسم مسجّل بالفعل' : 'رقم التليفون مسجّل لعميل آخر بالفعل');
+        const alertEl = document.getElementById('c-dup-alert');
+        if (alertEl) {
+          alertEl.innerHTML = `
+            <div class="font-extrabold">لا يمكن تكرار العميل: ${reason}</div>
+            <div>العميل الموجود: <strong>${esc(dupCustomer.name)}</strong>${dupCustomer.phone ? ` (${esc(dupCustomer.phone)})` : ''}${dupCustomer.debt > 0 ? ` — مديونية: <strong>${fmt(dupCustomer.debt)}</strong>` : ''}</div>
+            ${!existing ? `<button type="button" id="btn-pick-dup-cust" class="w-full py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold">اختيار هذا العميل في الفاتورة</button>` : ''}
+          `;
+          alertEl.classList.remove('hidden');
+          const pickBtn = document.getElementById('btn-pick-dup-cust');
+          if (pickBtn) {
+            pickBtn.addEventListener('click', () => {
+              posState.customerId = dupCustomer.id;
+              if (!posState.deliveryAddress && dupCustomer.address) posState.deliveryAddress = dupCustomer.address;
+              closeModal();
+              renderAll();
+              showToast(`تم اختيار العميل: ${dupCustomer.name}`, 'info');
+            });
+          }
+        }
+        showToast(`العميل مسجّل بالفعل (${dupCustomer.name})`, 'warning');
+        return;
+      }
       if (existing) {
         const diff = Math.round((debt - existing.debt) * 100) / 100;
         existing.name = name;
