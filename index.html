@@ -213,10 +213,11 @@
           <span id="shift-label">وردية مفتوحة</span>
         </button>
 
-        <!-- Quick Cloud Sync Button -->
-        <button id="btn-header-sync" title="مزامنة فورية من السحابة" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">
+        <!-- Quick Cloud Sync Button (Smart 2-Way Sync) -->
+        <button id="btn-header-sync" title="مزامنة ذكية (رفع وجلب) مع السحابة" class="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">
           <i id="header-sync-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5 text-sky-400"></i>
           <span class="hidden sm:inline">مزامنة</span>
+          <span id="header-sync-pending-dot" title="توجد تعديلات محلية لم تُرفع بعد" class="hidden w-2 h-2 rounded-full bg-amber-400 absolute -top-0.5 -right-0.5"></span>
         </button>
 
         <!-- Role Switcher -->
@@ -526,6 +527,8 @@
     } catch (e) { /* ignore storage errors */ }
     applyAppearance();
     updateHeaderAndSidebarStats();
+    const pendingDot = document.getElementById('header-sync-pending-dot');
+    if (pendingDot) pendingDot.classList.toggle('hidden', !state.pendingCloudSync);
     if (!skipCloudPush && state.settings && state.settings.autoCloudSync && state.settings.cloudSyncUrl && state.settings.cloudSyncUrl.trim().startsWith('https://')) {
       scheduleAutoCloudPush();
     }
@@ -6175,6 +6178,77 @@
     }
   }
 
+  function mergeArrayById(localArr, cloudArr, isSales) {
+    const localList = Array.isArray(localArr) ? localArr : [];
+    const cloudList = Array.isArray(cloudArr) ? cloudArr : [];
+    const map = new Map();
+    cloudList.forEach((item) => {
+      if (item && item.id) map.set(item.id, item);
+    });
+    localList.forEach((item) => {
+      if (!item || !item.id) return;
+      if (isSales && map.has(item.id)) {
+        const existing = map.get(item.id);
+        const sameInv = existing.date === item.date && existing.time === item.time && existing.total === item.total && existing.customerName === item.customerName;
+        if (!sameInv) {
+          // Two PCs created different invoices with the same sequential INV-xxxx ID: preserve both!
+          const newId = item.id + '-M' + String(Date.now()).slice(-3);
+          map.set(newId, Object.assign({}, item, { id: newId }));
+          return;
+        }
+      }
+      map.set(item.id, item);
+    });
+    return Array.from(map.values());
+  }
+
+  async function smartTwoWaySync() {
+    const url = (state.settings.cloudSyncUrl || '').trim();
+    if (!url || !url.startsWith('https://')) {
+      switchTab('settings');
+      showToast('أدخل رابط المزامنة السحابية في الإعدادات أولاً', 'info');
+      return;
+    }
+    if (!state.pendingCloudSync) {
+      return pullFromCloud(false);
+    }
+    isCloudSyncing = true;
+    setHeaderSyncSpinning(true);
+    try {
+      // 1. Fetch current cloud data first so we don't overwrite the other PC's new invoices
+      let cloudState = null;
+      try {
+        const res = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=load&_t=' + Date.now(), { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          const parsed = data && data.payload ? data.payload : data;
+          if (parsed && Array.isArray(parsed.products) && parsed.settings) cloudState = parsed;
+        }
+      } catch (_) {}
+
+      if (cloudState) {
+        const mergedSales = mergeArrayById(state.sales, cloudState.sales, true);
+        mergedSales.sort((a, b) => String((b.date || '') + ' ' + (b.time || '')).localeCompare(String((a.date || '') + ' ' + (a.time || ''))));
+        state.sales = mergedSales;
+        state.customers = mergeArrayById(state.customers, cloudState.customers, false);
+        state.products = mergeArrayById(state.products, cloudState.products, false);
+        state.suppliers = mergeArrayById(state.suppliers, cloudState.suppliers, false);
+        state.expenses = mergeArrayById(state.expenses, cloudState.expenses, false);
+        state.treasuryLogs = mergeArrayById(state.treasuryLogs, cloudState.treasuryLogs, false);
+        state.deliveries = mergeArrayById(state.deliveries, cloudState.deliveries, false);
+        state.jobOrders = mergeArrayById(state.jobOrders, cloudState.jobOrders, false);
+        state.quotations = mergeArrayById(state.quotations, cloudState.quotations, false);
+        state.installments = mergeArrayById(state.installments, cloudState.installments, false);
+      }
+
+      isCloudSyncing = false;
+      await pushToCloud(false);
+    } finally {
+      isCloudSyncing = false;
+      setHeaderSyncSpinning(false);
+    }
+  }
+
   function openAppsScriptGuideModal() {
     const scriptCode = `function doPost(e) {
   try {
@@ -6284,13 +6358,7 @@ function doGet(e) {
   document.getElementById('btn-appearance').addEventListener('click', openAppearanceModal);
   document.getElementById('btn-header-shift').addEventListener('click', openShiftModal);
   document.getElementById('btn-header-sync').addEventListener('click', () => {
-    const url = (state.settings.cloudSyncUrl || '').trim();
-    if (!url || !url.startsWith('https://')) {
-      switchTab('settings');
-      showToast('أدخل رابط المزامنة السحابية في الإعدادات أولاً', 'info');
-      return;
-    }
-    pullFromCloud(false);
+    smartTwoWaySync();
   });
   document.getElementById('btn-header-role').addEventListener('click', () => openRoleModal());
   document.getElementById('btn-quick-backup').addEventListener('click', exportBackupJSON);
