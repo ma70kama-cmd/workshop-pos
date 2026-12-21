@@ -993,10 +993,19 @@
   }
 
   // ==================== 1. POS SCREEN + METRIC & 3D BOX CALCULATORS ====================
+  function isProductPromoActive(p) {
+    if (!p) return false;
+    const promo = Number(p.promoPrice) || 0;
+    const retail = Number(p.retail) || 0;
+    if (promo <= 0 || promo >= retail) return false;
+    if (p.promoEndDate && String(p.promoEndDate).trim() !== '' && String(p.promoEndDate) < todayStr()) return false;
+    return true;
+  }
+
   function getProductTierPrice(p, tier) {
     if (tier === 'wholesale') return p.wholesale;
     if (tier === 'carton') return p.cartonPrice;
-    return p.retail;
+    return isProductPromoActive(p) ? Number(p.promoPrice) : p.retail;
   }
 
   function getTierLabel(tier) {
@@ -1666,6 +1675,7 @@
               </div>
             ` : filtered.map((p) => {
               const tierPrice = getProductTierPrice(p, posState.priceTier);
+              const hasPromo = posState.priceTier === 'retail' && isProductPromoActive(p);
               const isOut = p.stock <= 0;
               const isLow = p.stock <= p.minStock;
               const stockDot = isOut ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500';
@@ -1688,7 +1698,8 @@
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
                       <div class="text-left">
-                        <div class="font-extrabold text-emerald-600 text-sm">${fmt(tierPrice)}</div>
+                        ${hasPromo ? `<div class="text-[10px] text-slate-400 line-through leading-none">${fmt(p.retail)}</div>` : ''}
+                        <div class="font-extrabold ${hasPromo ? 'text-rose-600' : 'text-emerald-600'} text-sm">${fmt(tierPrice)}</div>
                       </div>
                       <button type="button" data-edit-product-pos="${p.id}" title="تعديل الصنف" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-600 hover:text-blue-700 flex items-center justify-center transition">
                         <i data-lucide="pencil" class="w-3 h-3"></i>
@@ -1707,7 +1718,10 @@
                   <div>
                     ${p.image ? `<div class="w-full h-14 mb-1 rounded-lg overflow-hidden bg-slate-100 border border-slate-100"><img src="${p.image}" alt="${esc(p.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-200" /></div>` : ''}
                     <div class="flex items-center justify-between gap-1 mb-0.5">
-                      <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold ${unitBadge(uType)}">${esc(unitShort(uType, p.unitName))}</span>
+                      <div class="flex items-center gap-1">
+                        <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold ${unitBadge(uType)}">${esc(unitShort(uType, p.unitName))}</span>
+                        ${hasPromo ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-600 text-white">عرض</span>' : ''}
+                      </div>
                       <div class="flex items-center gap-1">
                         <span title="الرصيد: ${fmtNum(p.stock)}" class="w-2 h-2 rounded-full ${stockDot} shrink-0"></span>
                         <button type="button" data-edit-product-pos="${p.id}" title="تعديل الصنف" class="w-5 h-5 rounded-md bg-slate-100/80 hover:bg-blue-100 text-slate-500 hover:text-blue-700 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition">
@@ -1718,7 +1732,10 @@
                     <div class="font-bold text-slate-900 text-xs leading-tight line-clamp-2 min-h-[2rem]">${esc(p.name)}</div>
                   </div>
                   <div class="pt-1 border-t border-slate-100 flex items-center justify-between gap-1">
-                    <div class="font-extrabold text-emerald-600 text-xs sm:text-sm leading-none truncate">${fmt(tierPrice)}</div>
+                    <div class="min-w-0">
+                      ${hasPromo ? `<div class="text-[10px] text-slate-400 line-through leading-none">${fmt(p.retail)}</div>` : ''}
+                      <div class="font-extrabold ${hasPromo ? 'text-rose-600' : 'text-emerald-600'} text-xs sm:text-sm leading-none truncate">${fmt(tierPrice)}</div>
+                    </div>
                     ${showCardStepper ? `
                       <div class="inline-flex items-center gap-0.5 bg-white border border-emerald-300 rounded-lg p-0.5 shrink-0 shadow-sm">
                         <button type="button" data-card-dec="${p.id}" title="إنقاص" class="w-5 h-5 rounded bg-rose-50 hover:bg-rose-500 hover:text-white text-rose-600 flex items-center justify-center font-extrabold text-xs transition">-</button>
@@ -1738,8 +1755,8 @@
         </div>
 
         <!-- Cart & Checkout Column -->
-        <div id="pos-cart-panel" class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-          <div class="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+        <div id="pos-cart-panel" class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+          <div class="px-4 py-3 bg-slate-900 text-white rounded-t-2xl flex items-center justify-between">
             <div class="flex items-center gap-2">
               <i data-lucide="receipt" class="w-4 h-4 text-emerald-400"></i>
               <span class="font-bold text-sm">سلة الفاتورة الحالية</span>
@@ -1752,25 +1769,16 @@
             </div>
           </div>
 
-          <!-- Customer Search + Select + Live Red Debt Alert + Quick Pay / Zero Buttons -->
+          <!-- Sleek Autocomplete Customer Search + Live Red Debt Alert + Quick Pay / Zero Buttons -->
           <div class="p-3 border-b border-slate-100 bg-slate-50 space-y-2">
-            <div class="relative">
-              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-              <input id="pos-customer-search" type="text" value="${esc(posState.customerSearch || '')}" placeholder="ابحث عن العميل بالاسم أو التليفون..." class="w-full text-xs rounded-xl border border-slate-300 bg-white pr-8 pl-7 py-1.5 outline-none focus:border-emerald-500" />
-              <button type="button" id="btn-pos-clear-cust-search" title="مسح البحث" class="${posState.customerSearch ? '' : 'hidden '}absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1">×</button>
-            </div>
-            <div class="flex items-center gap-2">
-              <select id="pos-customer-select" class="flex-1 text-xs sm:text-sm rounded-xl border ${selectedCustomer && selectedCustomer.debt > 0 ? 'border-rose-500 text-rose-700 font-bold bg-rose-50/40' : 'border-slate-300 bg-white'} px-3 py-2 outline-none">
-                <option value="">عميل نقدي سريع (بدون حساب)</option>
-                ${state.customers.filter((c) => {
-                  const cq = (posState.customerSearch || '').trim().toLowerCase();
-                  if (!cq) return true;
-                  return (c.name || '').toLowerCase().includes(cq) || (c.phone || '').toLowerCase().includes(cq) || c.id === posState.customerId;
-                }).map((c) => `
-                  <option value="${c.id}" ${posState.customerId === c.id ? 'selected' : ''}>${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''}${c.debt > 0 ? ` — 🔴 مديونية: ${fmt(c.debt)}` : ''}</option>
-                `).join('')}
-              </select>
-              <button id="btn-pos-quick-customer" title="إضافة عميل جديد" class="p-2 rounded-xl bg-white border border-slate-300 hover:border-emerald-500 text-slate-600">
+            <div class="flex items-center gap-1.5">
+              <div class="relative flex-1" id="pos-customer-combobox">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input id="pos-customer-search" type="text" autocomplete="off" value="${esc(selectedCustomer ? selectedCustomer.name : '')}" placeholder="عميل نقدي سريع — ابحث بالاسم أو التليفون..." class="w-full text-xs sm:text-sm rounded-xl border ${selectedCustomer && selectedCustomer.debt > 0 ? 'border-rose-500 text-rose-800 font-bold bg-rose-50/40' : selectedCustomer ? 'border-emerald-500 text-slate-900 font-bold bg-white' : 'border-slate-300 bg-white'} pr-8 pl-7 py-2 outline-none focus:border-emerald-500 transition" />
+                <button type="button" id="btn-pos-clear-cust-search" title="رجوع لعميل نقدي سريع" class="${selectedCustomer ? '' : 'hidden '}absolute left-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-rose-500 hover:text-white text-slate-600 text-xs font-bold flex items-center justify-center transition">×</button>
+                <div id="pos-customer-dropdown" class="hidden absolute right-0 left-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-60 overflow-y-auto divide-y divide-slate-100"></div>
+              </div>
+              <button id="btn-pos-quick-customer" title="إضافة عميل جديد" class="p-2 rounded-xl bg-white border border-slate-300 hover:border-emerald-500 hover:text-emerald-600 text-slate-600 shrink-0 transition">
                 <i data-lucide="user-plus" class="w-4 h-4"></i>
               </button>
             </div>
@@ -2144,52 +2152,111 @@
 
     const custSearchInp = document.getElementById('pos-customer-search');
     const clearCustSearchBtn = document.getElementById('btn-pos-clear-cust-search');
-    const custSel = document.getElementById('pos-customer-select');
-    function updateCustomerSelectOptions() {
-      if (!custSel) return;
-      const cq = (posState.customerSearch || '').trim().toLowerCase();
-      const matched = state.customers.filter((c) => {
-        if (!cq) return true;
-        return (c.name || '').toLowerCase().includes(cq) || (c.phone || '').toLowerCase().includes(cq) || c.id === posState.customerId;
-      });
-      custSel.innerHTML = `<option value="">عميل نقدي سريع (بدون حساب)</option>` + matched.map((c) => `
-        <option value="${c.id}" ${posState.customerId === c.id ? 'selected' : ''}>${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''}${c.debt > 0 ? ` — 🔴 مديونية: ${fmt(c.debt)}` : ''}</option>
-      `).join('');
-      if (clearCustSearchBtn) clearCustSearchBtn.classList.toggle('hidden', !posState.customerSearch);
+    const custDropdown = document.getElementById('pos-customer-dropdown');
+    const custComboBox = document.getElementById('pos-customer-combobox');
+
+    function getMatchedCustomers(rawQuery) {
+      const qRaw = String(rawQuery || '').trim();
+      const qNorm = normalizeCustomerName(qRaw);
+      const qDigits = qRaw.replace(/\D/g, '');
+      if (!qRaw) return state.customers.slice(0, 30);
+      return state.customers.filter((c) => {
+        const nameMatch = normalizeCustomerName(c.name).includes(qNorm);
+        const phoneStr = String(c.phone || '');
+        const phoneMatch = qDigits ? phoneStr.replace(/\D/g, '').includes(qDigits) : phoneStr.includes(qRaw);
+        return nameMatch || phoneMatch;
+      }).slice(0, 30);
     }
+
+    function selectPosCustomer(cid) {
+      posState.customerId = cid || '';
+      posState.customerSearch = '';
+      const c = state.customers.find((x) => x.id === posState.customerId);
+      if (c && !posState.deliveryAddress) posState.deliveryAddress = c.address || '';
+      if (custDropdown) custDropdown.classList.add('hidden');
+      renderPOS(document.getElementById('main-content'));
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderCustomerDropdown(queryText) {
+      if (!custDropdown) return;
+      const matched = getMatchedCustomers(queryText);
+      let rowsHtml = `
+        <button type="button" data-pick-cust="" class="w-full text-right px-3 py-2 text-xs hover:bg-slate-50 flex items-center justify-between gap-2 ${!posState.customerId ? 'bg-emerald-50/60 font-extrabold text-emerald-800' : 'text-slate-700 font-semibold'}">
+          <span>عميل نقدي سريع (بدون حساب)</span>
+          ${!posState.customerId ? '<span class="text-[10px] text-emerald-600">مختار ✓</span>' : ''}
+        </button>
+      `;
+      if (matched.length === 0) {
+        rowsHtml += `
+          <div class="px-3 py-3 text-center text-xs text-slate-400 space-y-1.5">
+            <div>لا يوجد عميل مطابق لـ «${esc(queryText)}»</div>
+            <button type="button" id="btn-dropdown-add-cust" class="px-3 py-1 rounded-lg btn-accent text-[11px] font-bold">+ إضافة عميل جديد</button>
+          </div>
+        `;
+      } else {
+        rowsHtml += matched.map((c) => `
+          <button type="button" data-pick-cust="${c.id}" class="w-full text-right px-3 py-2 text-xs hover:bg-emerald-50/70 flex items-center justify-between gap-2 transition ${posState.customerId === c.id ? 'bg-emerald-50 font-bold' : ''}">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${esc(c.name)}</div>
+              ${c.phone ? `<div class="text-[10.5px] text-slate-500 font-mono" dir="ltr">${esc(c.phone)}</div>` : ''}
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${c.debt > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+              ${c.debt > 0 ? `مديونية: ${fmt(c.debt)}` : 'خالص'}
+            </span>
+          </button>
+        `).join('');
+      }
+      custDropdown.innerHTML = rowsHtml;
+      custDropdown.classList.remove('hidden');
+
+      custDropdown.querySelectorAll('[data-pick-cust]').forEach((btn) => {
+        btn.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          selectPosCustomer(btn.getAttribute('data-pick-cust'));
+        });
+      });
+      const quickAddInDrop = document.getElementById('btn-dropdown-add-cust');
+      if (quickAddInDrop) {
+        quickAddInDrop.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          custDropdown.classList.add('hidden');
+          openCustomerModal();
+        });
+      }
+    }
+
     if (custSearchInp) {
+      custSearchInp.addEventListener('focus', () => {
+        custSearchInp.select();
+        renderCustomerDropdown(selectedCustomer ? '' : custSearchInp.value);
+      });
       custSearchInp.addEventListener('input', (e) => {
-        posState.customerSearch = e.target.value;
-        updateCustomerSelectOptions();
+        renderCustomerDropdown(e.target.value);
+        if (clearCustSearchBtn) clearCustSearchBtn.classList.toggle('hidden', !e.target.value && !posState.customerId);
       });
       custSearchInp.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && custSel) {
+        if (e.key === 'Enter') {
           e.preventDefault();
-          const cq = (posState.customerSearch || '').trim().toLowerCase();
-          const firstMatch = state.customers.find((c) => (c.name || '').toLowerCase().includes(cq) || (c.phone || '').toLowerCase().includes(cq));
-          if (firstMatch) {
-            posState.customerId = firstMatch.id;
-            if (!posState.deliveryAddress) posState.deliveryAddress = firstMatch.address || '';
-            renderPOS(document.getElementById('main-content'));
-            if (window.lucide) window.lucide.createIcons();
-          }
+          const matched = getMatchedCustomers(custSearchInp.value);
+          if (matched.length > 0) selectPosCustomer(matched[0].id);
+        } else if (e.key === 'Escape') {
+          if (custDropdown) custDropdown.classList.add('hidden');
+          custSearchInp.blur();
         }
+      });
+      custSearchInp.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (custDropdown) custDropdown.classList.add('hidden');
+          if (!custSearchInp.value.trim() && selectedCustomer) {
+            custSearchInp.value = selectedCustomer.name;
+          }
+        }, 160);
       });
     }
     if (clearCustSearchBtn) {
       clearCustSearchBtn.addEventListener('click', () => {
-        posState.customerSearch = '';
-        if (custSearchInp) { custSearchInp.value = ''; custSearchInp.focus(); }
-        updateCustomerSelectOptions();
-      });
-    }
-    if (custSel) {
-      custSel.addEventListener('change', (e) => {
-        posState.customerId = e.target.value;
-        const c = state.customers.find((x) => x.id === posState.customerId);
-        if (c && !posState.deliveryAddress) posState.deliveryAddress = c.address || '';
-        renderPOS(document.getElementById('main-content'));
-        if (window.lucide) window.lucide.createIcons();
+        selectPosCustomer('');
       });
     }
 
@@ -3899,6 +3966,9 @@
             <button id="btn-add-product" class="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold flex items-center gap-1.5">
               <i data-lucide="plus" class="w-4 h-4"></i> صنف / خامة جديدة
             </button>
+            <button id="btn-bulk-price" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="percent" class="w-4 h-4"></i> تعديل الأسعار الجماعي
+            </button>
             <button id="btn-new-purchase" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
               <i data-lucide="shopping-bag" class="w-4 h-4"></i> فاتورة مشتريات
             </button>
@@ -3923,6 +3993,7 @@
     `;
 
     document.getElementById('btn-add-product').addEventListener('click', () => openProductModal());
+    document.getElementById('btn-bulk-price').addEventListener('click', () => openBulkPriceModal());
     document.getElementById('btn-new-purchase').addEventListener('click', () => openPurchaseModal());
     document.querySelectorAll('[data-inv-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4457,6 +4528,13 @@
             <div><label class="block text-[11px] font-bold mb-1">حد التنبيه</label><input id="p-min" type="number" dir="ltr" step="0.1" min="0" value="${p ? p.minStock : ''}" placeholder="0" class="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-sm" /></div>
           </div>
         </div>
+        <div class="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200 space-y-2">
+          <div class="text-[11px] text-rose-800 font-bold flex items-center gap-1">🔥 عرض / خصم على الصنف (اختياري)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="block text-[11px] font-bold mb-1 text-slate-700">سعر العرض (قطاعي)</label><input id="p-promo-price" type="number" dir="ltr" step="0.01" min="0" value="${p && p.promoPrice ? p.promoPrice : ''}" placeholder="اتركه فارغاً بدون عرض" class="w-full rounded-xl border border-rose-300 bg-white px-2.5 py-1.5 text-sm font-bold" /></div>
+            <div><label class="block text-[11px] font-bold mb-1 text-slate-700">ساري حتى تاريخ</label><input id="p-promo-end" type="date" dir="ltr" value="${p && p.promoEndDate ? esc(p.promoEndDate) : ''}" class="w-full rounded-xl border border-rose-300 bg-white px-2.5 py-1.5 text-xs" /></div>
+          </div>
+        </div>
         <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">حفظ بيانات الصنف</button>
       </form>`
     );
@@ -4529,6 +4607,8 @@
         cartonQty: cqtyVal,
         stock: stockRaw === '' ? (p ? p.stock : 9999) : Math.max(0, Number(stockRaw) || 0),
         minStock: Math.max(0, Number(document.getElementById('p-min').value) || 0),
+        promoPrice: Math.max(0, Number(document.getElementById('p-promo-price').value) || 0),
+        promoEndDate: (document.getElementById('p-promo-end').value || '').trim(),
         image: selectedImgData
       };
       if (p) Object.assign(p, obj);
@@ -4562,6 +4642,128 @@
       closeModal();
       renderAll();
       showToast('تمت إضافة المورد', 'success');
+    });
+  }
+
+  function openBulkPriceModal() {
+    if (state.products.length === 0) {
+      showToast('لا توجد أصناف في المخزون بعد', 'warning');
+      return;
+    }
+    const cats = [...new Set(state.products.map((p) => String(p.category || 'عام').trim() || 'عام'))];
+    openModal(
+      'تعديل الأسعار الجماعي (نسبة مئوية أو مبلغ ثابت)',
+      `<form id="form-bulk-price" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold mb-1">النطاق (الأصناف المستهدفة)</label>
+            <select id="bp-scope" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold">
+              <option value="__all__">كل الأصناف (${state.products.length})</option>
+              ${cats.map((c) => `<option value="${esc(c)}">قسم: ${esc(c)} (${state.products.filter((x) => (String(x.category || 'عام').trim() || 'عام') === c).length})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold mb-1">نوع التعديل</label>
+            <select id="bp-mode" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold">
+              <option value="pct_inc">زيادة بنسبة مئوية (+ %)</option>
+              <option value="pct_dec">تخفيض بنسبة مئوية (- %)</option>
+              <option value="fix_inc">زيادة بمبلغ ثابت (+ ${esc(state.settings.currency)})</option>
+              <option value="fix_dec">تخفيض بمبلغ ثابت (- ${esc(state.settings.currency)})</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold mb-1">القيمة (النسبة أو المبلغ)</label>
+            <input id="bp-val" type="number" dir="ltr" step="0.1" min="0.1" required value="10" class="w-full rounded-xl border border-emerald-400 bg-white px-3 py-2 text-sm font-extrabold text-center" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">التقريب التلقائي للسعر</label>
+            <select id="bp-round" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs">
+              <option value="0">بدون تقريب (رقمين عشريين)</option>
+              <option value="0.5">تقريب لأقرب 0.5 ${esc(state.settings.currency)}</option>
+              <option value="1" selected>تقريب لأقرب 1 ${esc(state.settings.currency)}</option>
+              <option value="5">تقريب لأقرب 5 ${esc(state.settings.currency)}</option>
+            </select>
+          </div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <div class="font-bold text-slate-700">تطبيق التعديل على:</div>
+          <div class="flex flex-wrap gap-3">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="bp-t-retail" type="checkbox" checked class="w-4 h-4 accent-emerald-600" /> سعر البيع (قطاعي)</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="bp-t-whole" type="checkbox" checked class="w-4 h-4 accent-emerald-600" /> الجملة</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="bp-t-carton" type="checkbox" checked class="w-4 h-4 accent-emerald-600" /> اللوح/الكرتونة</label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="bp-t-cost" type="checkbox" class="w-4 h-4 accent-emerald-600" /> التكلفة</label>
+          </div>
+        </div>
+        <div id="bp-preview" class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 space-y-1"></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm">تطبيق التعديل على الأسعار (مع نسخة احتياطية تلقائية)</button>
+      </form>`
+    );
+
+    function calcAdjusted(oldVal, mode, amount, step) {
+      const base = Number(oldVal) || 0;
+      if (base <= 0) return base;
+      let next = base;
+      if (mode === 'pct_inc') next = base * (1 + amount / 100);
+      else if (mode === 'pct_dec') next = base * (1 - amount / 100);
+      else if (mode === 'fix_inc') next = base + amount;
+      else if (mode === 'fix_dec') next = base - amount;
+      next = Math.max(0.5, next);
+      if (step > 0) next = Math.round(next / step) * step;
+      return Math.round(next * 100) / 100;
+    }
+
+    function getTargetProducts() {
+      const scope = document.getElementById('bp-scope').value;
+      return state.products.filter((p) => scope === '__all__' || (String(p.category || 'عام').trim() || 'عام') === scope);
+    }
+
+    function updatePreview() {
+      const targets = getTargetProducts();
+      const mode = document.getElementById('bp-mode').value;
+      const val = Math.max(0, Number(document.getElementById('bp-val').value) || 0);
+      const step = Number(document.getElementById('bp-round').value) || 0;
+      const sample = targets.slice(0, 3);
+      const box = document.getElementById('bp-preview');
+      box.innerHTML = `
+        <div class="font-extrabold">معاينة فورية (${targets.length} صنف):</div>
+        ${sample.map((p) => `<div class="flex justify-between"><span>${esc(p.name)}</span><span>${fmt(p.retail)} ← <strong class="text-emerald-700">${fmt(calcAdjusted(p.retail, mode, val, step))}</strong></span></div>`).join('')}
+        ${targets.length > 3 ? `<div class="text-[10px] text-amber-700">... وباقي ${targets.length - 3} صنف آخر</div>` : ''}
+      `;
+    }
+
+    ['bp-scope', 'bp-mode', 'bp-val', 'bp-round'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', updatePreview);
+      document.getElementById(id).addEventListener('change', updatePreview);
+    });
+    updatePreview();
+
+    document.getElementById('form-bulk-price').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const targets = getTargetProducts();
+      const mode = document.getElementById('bp-mode').value;
+      const val = Math.max(0, Number(document.getElementById('bp-val').value) || 0);
+      const step = Number(document.getElementById('bp-round').value) || 0;
+      const doRetail = document.getElementById('bp-t-retail').checked;
+      const doWhole = document.getElementById('bp-t-whole').checked;
+      const doCarton = document.getElementById('bp-t-carton').checked;
+      const doCost = document.getElementById('bp-t-cost').checked;
+      if (val <= 0 || (!doRetail && !doWhole && !doCarton && !doCost)) {
+        showToast('أدخل قيمة صحيحة واختر نوع سعر واحد على الأقل', 'warning');
+        return;
+      }
+      createAutoSnapshot(`قبل تعديل الأسعار الجماعي (${targets.length} صنف)`);
+      targets.forEach((p) => {
+        if (doRetail) p.retail = calcAdjusted(p.retail, mode, val, step);
+        if (doWhole) p.wholesale = calcAdjusted(p.wholesale, mode, val, step);
+        if (doCarton) p.cartonPrice = calcAdjusted(p.cartonPrice, mode, val, step);
+        if (doCost && p.cost > 0) p.cost = calcAdjusted(p.cost, mode, val, step);
+      });
+      saveState();
+      closeModal();
+      renderAll();
+      showToast(`تم تعديل أسعار ${targets.length} صنف بنجاح (وحُفظت نسخة احتياطية قبل التعديل)`, 'success');
     });
   }
 
@@ -5406,9 +5608,14 @@
             <h2 class="text-lg font-extrabold text-slate-900">تقارير المبيعات والأرباح والأكثر مبيعاً</h2>
             <p class="text-xs text-slate-500">تحليل مالي شامل لصافي الربح وحركة المبيعات وأفضل الخدمات والخامات أداءً</p>
           </div>
-          <div class="inline-flex bg-white p-1 rounded-xl border border-slate-200 gap-1">
-            <button data-rep-range="today" class="px-3 py-1.5 rounded-lg text-xs font-bold ${reportRange === 'today' ? 'bg-slate-900 text-white' : 'text-slate-600'}">اليوم فقط</button>
-            <button data-rep-range="all" class="px-3 py-1.5 rounded-lg text-xs font-bold ${reportRange === 'all' ? 'bg-slate-900 text-white' : 'text-slate-600'}">كل الفترة</button>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button id="btn-open-monthly-pnl" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="file-bar-chart-2" class="w-4 h-4"></i> قائمة الدخل والتقفيل الشهري (PDF)
+            </button>
+            <div class="inline-flex bg-white p-1 rounded-xl border border-slate-200 gap-1">
+              <button data-rep-range="today" class="px-3 py-1.5 rounded-lg text-xs font-bold ${reportRange === 'today' ? 'bg-slate-900 text-white' : 'text-slate-600'}">اليوم فقط</button>
+              <button data-rep-range="all" class="px-3 py-1.5 rounded-lg text-xs font-bold ${reportRange === 'all' ? 'bg-slate-900 text-white' : 'text-slate-600'}">كل الفترة</button>
+            </div>
           </div>
         </div>
 
@@ -5494,6 +5701,189 @@
         }));
       }
     }
+    const pnlBtn = document.getElementById('btn-open-monthly-pnl');
+    if (pnlBtn) pnlBtn.addEventListener('click', () => openMonthlyPnLModal(todayStr().slice(0, 7)));
+  }
+
+  function getPrevMonthStr(ym) {
+    const parts = String(ym || todayStr().slice(0, 7)).split('-');
+    let y = Number(parts[0]) || new Date().getFullYear();
+    let m = (Number(parts[1]) || 1) - 1;
+    if (m <= 0) { m = 12; y -= 1; }
+    return `${y}-${String(m).padStart(2, '0')}`;
+  }
+
+  function computeMonthlyPnL(ym) {
+    const sales = state.sales.filter((s) => !s.returned && String(s.date || '').startsWith(ym));
+    const salesTotal = Math.round(sales.reduce((sum, s) => sum + (Number(s.total) || 0), 0) * 100) / 100;
+    const subtotalSum = Math.round(sales.reduce((sum, s) => sum + (Number(s.subtotal != null ? s.subtotal : s.total) || 0), 0) * 100) / 100;
+    const discounts = Math.round(sales.reduce((sum, s) => sum + (Number(s.discount) || 0), 0) * 100) / 100;
+    const deliveryFees = Math.round(sales.reduce((sum, s) => sum + (Number(s.deliveryFee) || 0), 0) * 100) / 100;
+    const grossProfit = Math.round(sales.reduce((sum, s) => sum + (Number(s.profit) || 0), 0) * 100) / 100;
+    const cogs = Math.max(0, Math.round((subtotalSum - discounts - grossProfit) * 100) / 100);
+
+    const monthExpenses = state.expenses.filter((e) => String(e.date || '').startsWith(ym));
+    const salaries = Math.round(monthExpenses.filter((e) => e.category === 'مرتبات').reduce((sum, e) => sum + (Number(e.amount) || 0), 0) * 100) / 100;
+    const opExpensesList = monthExpenses.filter((e) => e.category !== 'مرتبات');
+    const opExpenses = Math.round(opExpensesList.reduce((sum, e) => sum + (Number(e.amount) || 0), 0) * 100) / 100;
+    const expByCat = {};
+    opExpensesList.forEach((e) => {
+      const k = e.category || 'مصروفات أخرى';
+      expByCat[k] = Math.round(((expByCat[k] || 0) + (Number(e.amount) || 0)) * 100) / 100;
+    });
+
+    const waste = Math.round(state.wasteLogs.filter((w) => String(w.date || '').startsWith(ym)).reduce((sum, w) => sum + (Number(w.costImpact) || 0), 0) * 100) / 100;
+    const netProfit = Math.round((grossProfit - opExpenses - salaries - waste) * 100) / 100;
+    const marginPct = salesTotal > 0 ? Math.round((netProfit / salesTotal) * 1000) / 10 : 0;
+
+    const payBreakdown = { cash: 0, instapay: 0, wallet: 0, card: 0, credit: 0, installment: 0 };
+    sales.forEach((s) => {
+      const k = s.paymentMethod || 'cash';
+      payBreakdown[k] = Math.round(((payBreakdown[k] || 0) + (Number(s.total) || 0)) * 100) / 100;
+    });
+
+    return { ym, invoicesCount: sales.length, salesTotal, discounts, deliveryFees, cogs, grossProfit, waste, opExpenses, expByCat, salaries, netProfit, marginPct, payBreakdown };
+  }
+
+  function buildMonthlyPnLHtml(cur, prev) {
+    const diffBadge = (a, b, invertGood) => {
+      const d = Math.round((a - b) * 100) / 100;
+      if (d === 0) return '<span style="color:#64748b;">—</span>';
+      const pct = b !== 0 ? Math.round((Math.abs(d) / Math.abs(b)) * 100) : 100;
+      const isGood = invertGood ? d < 0 : d > 0;
+      const color = isGood ? '#059669' : '#e11d48';
+      const sign = d > 0 ? '+' : '';
+      return `<span style="color:${color};font-weight:700;">${sign}${fmtNum(d)} (${sign}${pct}%)</span>`;
+    };
+    const expRows = Object.entries(cur.expByCat).map(([cat, amt]) => `
+      <div style="display:flex;justify-content:space-between;padding:2px 0;font-size:10.5px;color:#475569;">
+        <span>• ${esc(cat)}</span><strong>${fmt(amt)}</strong>
+      </div>
+    `).join('');
+    return `
+      <div dir="rtl" style="font-family: Tahoma, 'Segoe UI', Arial, sans-serif; color:#0f172a; font-size:12px; line-height:1.5; background:#fff;">
+        <div style="text-align:center; border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:12px;">
+          ${state.settings.logo ? `<img src="${state.settings.logo}" style="height:44px;margin:0 auto 6px;object-fit:contain;" />` : ''}
+          <h2 style="margin:0 0 3px;font-size:17px;font-weight:800;">${esc(state.settings.shopName)}</h2>
+          <div style="font-size:12px;font-weight:700;color:#059669;">قائمة الدخل والتقفيل الشهري — شهر ${esc(cur.ym)}</div>
+          <div style="font-size:10.5px;color:#64748b;">مقارنة بالشهر السابق (${esc(prev.ym)}) • تاريخ التقرير: ${todayStr()}</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;">
+          <div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
+            <div style="font-size:10.5px;color:#64748b;">إجمالي المبيعات (${cur.invoicesCount} فاتورة)</div>
+            <div style="font-size:15px;font-weight:800;margin-top:2px;">${fmt(cur.salesTotal)}</div>
+          </div>
+          <div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;">
+            <div style="font-size:10.5px;color:#64748b;">إجمالي التكاليف والمصروفات</div>
+            <div style="font-size:15px;font-weight:800;color:#e11d48;margin-top:2px;">${fmt(cur.cogs + cur.waste + cur.opExpenses + cur.salaries)}</div>
+          </div>
+          <div style="padding:10px;border:2px solid ${cur.netProfit >= 0 ? '#059669' : '#e11d48'};border-radius:8px;background:${cur.netProfit >= 0 ? '#ecfdf5' : '#fff1f2'};">
+            <div style="font-size:10.5px;color:#334155;">صافي الربح الفعلي (هامش ${cur.marginPct}%)</div>
+            <div style="font-size:16px;font-weight:900;color:${cur.netProfit >= 0 ? '#047857' : '#be123c'};margin-top:2px;">${fmt(cur.netProfit)}</div>
+          </div>
+        </div>
+
+        <table style="width:100%;border-collapse:collapse;font-size:11.5px;margin-bottom:14px;">
+          <thead>
+            <tr style="background:#f1f5f9;">
+              <th style="border:1px solid #cbd5e1;padding:7px 8px;text-align:right;">البند المالي</th>
+              <th style="border:1px solid #cbd5e1;padding:7px 8px;text-align:right;">شهر ${esc(cur.ym)}</th>
+              <th style="border:1px solid #cbd5e1;padding:7px 8px;text-align:right;">الشهر السابق (${esc(prev.ym)})</th>
+              <th style="border:1px solid #cbd5e1;padding:7px 8px;text-align:right;">التغير</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;font-weight:700;">إجمالي المبيعات (${cur.invoicesCount} فاتورة)</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;font-weight:800;">${fmt(cur.salesTotal)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${fmt(prev.salesTotal)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${diffBadge(cur.salesTotal, prev.salesTotal, false)}</td>
+            </tr>
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">(-) تكلفة الخامات والبضاعة المباعة</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;color:#b45309;">${fmt(cur.cogs)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${fmt(prev.cogs)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${diffBadge(cur.cogs, prev.cogs, true)}</td>
+            </tr>
+            <tr style="background:#f8fafc;">
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;font-weight:800;">(=) مجمل الربح (قبل المصاريف)</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;font-weight:800;color:#059669;">${fmt(cur.grossProfit)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;font-weight:700;">${fmt(prev.grossProfit)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${diffBadge(cur.grossProfit, prev.grossProfit, false)}</td>
+            </tr>
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">(-) تكلفة الهالك والتالف</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;color:#e11d48;">${fmt(cur.waste)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${fmt(prev.waste)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${diffBadge(cur.waste, prev.waste, true)}</td>
+            </tr>
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">(-) المصروفات التشغيلية والصيانة</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;color:#e11d48;">${fmt(cur.opExpenses)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${fmt(prev.opExpenses)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${diffBadge(cur.opExpenses, prev.opExpenses, true)}</td>
+            </tr>
+            <tr>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">(-) المرتبات والأجور</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;color:#e11d48;">${fmt(cur.salaries)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${fmt(prev.salaries)}</td>
+              <td style="border:1px solid #cbd5e1;padding:7px 8px;">${diffBadge(cur.salaries, prev.salaries, true)}</td>
+            </tr>
+            <tr style="background:${cur.netProfit >= 0 ? '#ecfdf5' : '#fff1f2'};">
+              <td style="border:1px solid #cbd5e1;padding:8px;font-weight:900;font-size:13px;">(=) صافي الربح الفعلي للشهر</td>
+              <td style="border:1px solid #cbd5e1;padding:8px;font-weight:900;font-size:13px;color:${cur.netProfit >= 0 ? '#047857' : '#be123c'};">${fmt(cur.netProfit)}</td>
+              <td style="border:1px solid #cbd5e1;padding:8px;font-weight:700;">${fmt(prev.netProfit)}</td>
+              <td style="border:1px solid #cbd5e1;padding:8px;">${diffBadge(cur.netProfit, prev.netProfit, false)}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;">
+            <div style="font-weight:800;margin-bottom:6px;font-size:11.5px;">توزيع المبيعات حسب طريقة الدفع</div>
+            ${Object.entries(cur.payBreakdown).filter(([, v]) => v > 0).map(([k, v]) => `
+              <div style="display:flex;justify-content:space-between;padding:2px 0;font-size:10.5px;">
+                <span>${esc(PAY_LABELS[k] || k)}</span><strong>${fmt(v)}</strong>
+              </div>
+            `).join('') || '<div style="font-size:10.5px;color:#94a3b8;">لا توجد مبيعات في هذا الشهر</div>'}
+          </div>
+          <div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px;">
+            <div style="font-weight:800;margin-bottom:6px;font-size:11.5px;">تفصيل المصروفات التشغيلية</div>
+            ${expRows || '<div style="font-size:10.5px;color:#94a3b8;">لا توجد مصروفات مسجلة في هذا الشهر</div>'}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function openMonthlyPnLModal(monthStr) {
+    const selectedYm = monthStr || todayStr().slice(0, 7);
+    const cur = computeMonthlyPnL(selectedYm);
+    const prev = computeMonthlyPnL(getPrevMonthStr(selectedYm));
+    const bodyHtml = buildMonthlyPnLHtml(cur, prev);
+    const fullDoc = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8" /><title>قائمة الدخل - ${esc(selectedYm)}</title><style>@page{size:A4 portrait;margin:12mm;}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}body{margin:0;background:#fff;}</style></head><body>${bodyHtml}</body></html>`;
+
+    openModal(
+      `قائمة الدخل والتقفيل الشهري (${selectedYm})`,
+      `<div class="space-y-3">
+        <div class="flex items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+          <label class="text-xs font-bold text-slate-700">اختر الشهر للتقفيل:</label>
+          <input id="pnl-month-picker" type="month" dir="ltr" value="${esc(selectedYm)}" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold" />
+        </div>
+        <div class="p-3 bg-white border border-slate-200 rounded-xl overflow-x-auto">${bodyHtml}</div>
+      </div>`,
+      `<button id="btn-pnl-pdf" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="file-down" class="w-4 h-4"></i> حفظ PDF</button>
+       <button id="btn-pnl-print" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i> طباعة A4</button>`,
+      'max-w-3xl'
+    );
+    document.getElementById('pnl-month-picker').addEventListener('change', (e) => {
+      if (e.target.value) openMonthlyPnLModal(e.target.value);
+    });
+    document.getElementById('btn-pnl-print').addEventListener('click', () => printViaIframe(fullDoc));
+    document.getElementById('btn-pnl-pdf').addEventListener('click', () => {
+      exportHtmlToPdf(bodyHtml, `قائمة_الدخل_${selectedYm}.pdf`, { widthPx: 740, margin: 8, format: 'a4' }, fullDoc);
+    });
   }
 
   // ==================== 8. SHIFTS, APPEARANCE, BACKUP & SETTINGS ====================
