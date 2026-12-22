@@ -14,6 +14,8 @@
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@13.1.0/firebase-app-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/firebase@13.1.0/firebase-database-compat.js"></script>
   <style>
     :root {
       --accent: #059669;
@@ -213,10 +215,11 @@
           <span id="shift-label">وردية مفتوحة</span>
         </button>
 
-        <!-- Quick Cloud Sync Button (Smart 2-Way Sync) -->
+        <!-- Quick Cloud Sync Button (Firebase Live / Smart 2-Way Sync) -->
         <button id="btn-header-sync" title="مزامنة ذكية (رفع وجلب) مع السحابة" class="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">
+          <span id="header-fb-live-dot" title="مزامنة Firebase المباشرة متصلة" class="hidden w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <i id="header-sync-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5 text-sky-400"></i>
-          <span class="hidden sm:inline">مزامنة</span>
+          <span id="header-sync-label" class="hidden sm:inline">مزامنة</span>
           <span id="header-sync-pending-dot" title="توجد تعديلات محلية لم تُرفع بعد" class="hidden w-2 h-2 rounded-full bg-amber-400 absolute -top-0.5 -right-0.5"></span>
         </button>
 
@@ -408,6 +411,10 @@
         autoCloudSync: true,
         autoCloudPull: false,
         lastCloudSync: '',
+        firebaseConfigText: '',
+        firebaseSyncKey: 'workshop-main',
+        firebaseEnabled: false,
+        lastFirebaseSync: '',
         logo: '',
         qrLink: '',
         showQrOnReceipt: true,
@@ -498,6 +505,10 @@
           if (typeof parsed.settings.autoCloudSync !== 'boolean') parsed.settings.autoCloudSync = true;
           if (typeof parsed.settings.autoCloudPull !== 'boolean') parsed.settings.autoCloudPull = false;
           if (typeof parsed.settings.lastCloudSync !== 'string') parsed.settings.lastCloudSync = '';
+          if (typeof parsed.settings.firebaseConfigText !== 'string') parsed.settings.firebaseConfigText = '';
+          if (typeof parsed.settings.firebaseSyncKey !== 'string' || !parsed.settings.firebaseSyncKey.trim()) parsed.settings.firebaseSyncKey = 'workshop-main';
+          if (typeof parsed.settings.firebaseEnabled !== 'boolean') parsed.settings.firebaseEnabled = false;
+          if (typeof parsed.settings.lastFirebaseSync !== 'string') parsed.settings.lastFirebaseSync = '';
           if (typeof parsed.settings.logo !== 'string') parsed.settings.logo = '';
           if (typeof parsed.settings.qrLink !== 'string') parsed.settings.qrLink = '';
           if (typeof parsed.settings.showQrOnReceipt !== 'boolean') parsed.settings.showQrOnReceipt = true;
@@ -529,6 +540,9 @@
     updateHeaderAndSidebarStats();
     const pendingDot = document.getElementById('header-sync-pending-dot');
     if (pendingDot) pendingDot.classList.toggle('hidden', !state.pendingCloudSync);
+    if (!skipCloudPush && state.settings && state.settings.firebaseEnabled && state.settings.firebaseConfigText && state.settings.firebaseConfigText.trim()) {
+      scheduleFirebasePush();
+    }
     if (!skipCloudPush && state.settings && state.settings.autoCloudSync && state.settings.cloudSyncUrl && state.settings.cloudSyncUrl.trim().startsWith('https://')) {
       scheduleAutoCloudPush();
     }
@@ -704,6 +718,10 @@
     const overlay = document.getElementById('modal-overlay');
     overlay.classList.add('hidden');
     overlay.classList.remove('flex');
+    if (typeof fbPendingRender !== 'undefined' && fbPendingRender) {
+      fbPendingRender = false;
+      renderAll();
+    }
   }
 
   function copyToClipboard(text) {
@@ -5961,6 +5979,59 @@
           </div>
         </div>
 
+        <!-- Firebase Realtime Instant Multi-Device Sync -->
+        <div class="bg-gradient-to-l from-amber-50/70 via-white to-emerald-50/50 rounded-2xl border-2 border-amber-200/80 p-4 space-y-3 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
+                <i data-lucide="zap" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                  المزامنة اللحظية الفورية بين الأجهزة (Firebase)
+                  <span id="fb-status-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full ${fbConnected ? 'bg-emerald-100 text-emerald-700' : (state.settings.firebaseEnabled && state.settings.firebaseConfigText ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-600')}">
+                    ${fbConnected ? 'متصل مباشر ⚡' : (state.settings.firebaseEnabled && state.settings.firebaseConfigText ? 'جاري الاتصال...' : 'غير مُفعّل')}
+                  </span>
+                </h3>
+                <p class="text-[11px] text-slate-600">أي فاتورة على الجهاز الفرعي تسمّع في نفس الثانية على الرئيسي والموبايل من غير تعارض — ويعمل حتى لو النت قطع.</p>
+              </div>
+            </div>
+            <button id="btn-firebase-guide" type="button" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="book-open" class="w-3.5 h-3.5"></i> دليل الإعداد (5 دقايق)
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <div class="lg:col-span-2">
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">رابط قاعدة بيانات Firebase أو كود الإعداد (Database URL / firebaseConfig)</label>
+              <textarea id="inp-firebase-config" rows="2" dir="ltr" placeholder="https://your-project-default-rtdb.firebaseio.com  (أو الصق كود firebaseConfig كامل هنا)" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono bg-white focus:border-amber-500 outline-none">${esc(state.settings.firebaseConfigText || '')}</textarea>
+            </div>
+            <div class="space-y-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">اسم/مفتاح الورشة (نفس الاسم على كل الأجهزة)</label>
+                <input id="inp-firebase-key" dir="ltr" value="${esc(state.settings.firebaseSyncKey || 'workshop-main')}" placeholder="workshop-main" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono bg-white" />
+              </div>
+              <label class="flex items-center gap-2 text-xs font-bold cursor-pointer pt-0.5">
+                <input id="chk-firebase-enabled" type="checkbox" ${state.settings.firebaseEnabled ? 'checked' : ''} class="w-4 h-4 accent-amber-600" />
+                <span>تفعيل المزامنة اللحظية تلقائياً</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-firebase-connect" type="button" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
+                <i data-lucide="plug-zap" class="w-3.5 h-3.5"></i> حفظ والاتصال الآن
+              </button>
+              <button id="btn-firebase-sync-now" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> مزامنة ودمج فوري
+              </button>
+              ${state.settings.firebaseEnabled ? '<button id="btn-firebase-disconnect" type="button" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 font-bold text-xs">إيقاف الاتصال</button>' : ''}
+            </div>
+            <span class="text-[11px] text-slate-500">${state.settings.lastFirebaseSync ? `آخر مزامنة لحظية: ${esc(state.settings.lastFirebaseSync)}` : 'مجاني تماماً على خطة Google Spark'}</span>
+          </div>
+        </div>
+
         <!-- Google Drive Cloud Sync & Auto-Snapshots Row -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
@@ -6118,6 +6189,56 @@
       showToast(e.target.checked ? 'تم تفعيل تحميل الباك أب تلقائياً مع كل فاتورة' : 'تم إيقاف التحميل التلقائي', 'info');
     });
     document.getElementById('btn-share-drive').addEventListener('click', shareBackupMobile);
+    document.getElementById('btn-firebase-guide').addEventListener('click', openFirebaseGuideModal);
+    document.getElementById('btn-firebase-connect').addEventListener('click', () => {
+      const cfgText = document.getElementById('inp-firebase-config').value.trim();
+      const syncKey = (document.getElementById('inp-firebase-key').value.trim() || 'workshop-main').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const parsed = parseFirebaseConfig(cfgText);
+      if (!parsed) {
+        showToast('أدخل رابط Firebase Realtime Database الصحيح (ينتهي بـ firebaseio.com أو firebasedatabase.app)', 'error');
+        return;
+      }
+      state.settings.firebaseConfigText = cfgText;
+      state.settings.firebaseSyncKey = syncKey;
+      state.settings.firebaseEnabled = true;
+      saveState(true);
+      initFirebaseRealtime(true);
+      renderSettings(container);
+      if (window.lucide) window.lucide.createIcons();
+    });
+    document.getElementById('btn-firebase-sync-now').addEventListener('click', () => {
+      const cfgText = document.getElementById('inp-firebase-config').value.trim();
+      if (cfgText) {
+        state.settings.firebaseConfigText = cfgText;
+        state.settings.firebaseSyncKey = (document.getElementById('inp-firebase-key').value.trim() || 'workshop-main').replace(/[^a-zA-Z0-9_-]/g, '_');
+      }
+      forceFirebaseSync();
+    });
+    document.getElementById('chk-firebase-enabled').addEventListener('change', (e) => {
+      state.settings.firebaseEnabled = e.target.checked;
+      state.settings.firebaseConfigText = document.getElementById('inp-firebase-config').value.trim();
+      state.settings.firebaseSyncKey = (document.getElementById('inp-firebase-key').value.trim() || 'workshop-main').replace(/[^a-zA-Z0-9_-]/g, '_');
+      saveState(true);
+      if (e.target.checked) {
+        initFirebaseRealtime(true);
+      } else {
+        disconnectFirebaseRealtime();
+        showToast('تم إيقاف المزامنة اللحظية مع Firebase', 'info');
+      }
+      renderSettings(container);
+      if (window.lucide) window.lucide.createIcons();
+    });
+    const btnFbDisc = document.getElementById('btn-firebase-disconnect');
+    if (btnFbDisc) {
+      btnFbDisc.addEventListener('click', () => {
+        state.settings.firebaseEnabled = false;
+        saveState(true);
+        disconnectFirebaseRealtime();
+        renderSettings(container);
+        if (window.lucide) window.lucide.createIcons();
+        showToast('تم فصل الاتصال بـ Firebase', 'info');
+      });
+    }
     document.getElementById('btn-show-script').addEventListener('click', openAppsScriptGuideModal);
     document.getElementById('inp-cloud-url').addEventListener('change', (e) => {
       state.settings.cloudSyncUrl = e.target.value.trim();
@@ -6639,6 +6760,455 @@
     }
   }
 
+  // ==================== FIREBASE REALTIME MULTI-DEVICE SYNC ====================
+  const FB_COLLECTIONS = [
+    'products', 'customers', 'suppliers', 'sales', 'purchases',
+    'wasteLogs', 'returns', 'treasuryLogs', 'expenses', 'installments',
+    'couriers', 'deliveries', 'employees', 'jobOrders', 'quotations', 'shiftHistory'
+  ];
+  const FB_SHARED_SETTINGS_KEYS = [
+    'shopName', 'phone', 'address', 'footerNote', 'managerPin',
+    'currency', 'logo', 'qrLink', 'showQrOnReceipt', 'laserMinuteRate'
+  ];
+
+  function getOrCreateDeviceId() {
+    try {
+      let id = localStorage.getItem('workshop_pos_device_id');
+      if (!id) {
+        id = 'DEV-' + Math.random().toString(36).slice(2, 8) + '-' + Date.now().toString(36).slice(-4);
+        localStorage.setItem('workshop_pos_device_id', id);
+      }
+      return id;
+    } catch (e) {
+      return 'DEV-' + Math.random().toString(36).slice(2, 8);
+    }
+  }
+  const DEVICE_ID = getOrCreateDeviceId();
+
+  let fbApp = null;
+  let fbDb = null;
+  let fbRootRef = null;
+  let fbConnRef = null;
+  let fbConnected = false;
+  let fbInitialSynced = false;
+  let fbPushTimer = null;
+  let fbPendingRender = false;
+  let fbLastCache = {};
+  let fbLastSingletonJson = '';
+  let fbActiveDbUrl = '';
+
+  function fbSafeKey(id) {
+    return String(id || '').replace(/[.#$\[\]\/]/g, '_');
+  }
+
+  function parseFirebaseConfig(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    if (/^https:\/\/[^\s]+\.(firebaseio\.com|firebasedatabase\.app)\/?$/i.test(text)) {
+      return { databaseURL: text.replace(/\/+$/, '') };
+    }
+    const cfg = {};
+    const urlMatch = text.match(/https:\/\/[a-zA-Z0-9._-]+\.(firebaseio\.com|firebasedatabase\.app)/i);
+    if (urlMatch) cfg.databaseURL = urlMatch[0].replace(/\/+$/, '');
+    const extractField = (name) => {
+      const m = text.match(new RegExp('["\']?' + name + '["\']?\s*:\s*["\']([^"\']+)["\']'));
+      return m ? m[1].trim() : '';
+    };
+    const apiKey = extractField('apiKey');
+    const authDomain = extractField('authDomain');
+    const projectId = extractField('projectId');
+    const appId = extractField('appId');
+    if (apiKey) cfg.apiKey = apiKey;
+    if (authDomain) cfg.authDomain = authDomain;
+    if (projectId) cfg.projectId = projectId;
+    if (appId) cfg.appId = appId;
+    if (!cfg.databaseURL && projectId) {
+      cfg.databaseURL = 'https://' + projectId + '-default-rtdb.firebaseio.com';
+    }
+    return cfg.databaseURL ? cfg : null;
+  }
+
+  function updateFirebaseStatusUI() {
+    const liveDot = document.getElementById('header-fb-live-dot');
+    const syncLbl = document.getElementById('header-sync-label');
+    const badge = document.getElementById('fb-status-badge');
+    if (liveDot) liveDot.classList.toggle('hidden', !fbConnected);
+    if (syncLbl) syncLbl.textContent = fbConnected ? 'مباشر' : 'مزامنة';
+    if (badge) {
+      if (fbConnected) {
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+        badge.textContent = 'متصل مباشر ⚡';
+      } else if (state.settings && state.settings.firebaseEnabled && state.settings.firebaseConfigText) {
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700';
+        badge.textContent = 'في انتظار الاتصال (يعمل أوفلاين)';
+      } else {
+        badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600';
+        badge.textContent = 'غير مُفعّل';
+      }
+    }
+  }
+
+  function buildFirebaseSingletonPayload() {
+    const sharedSettings = {};
+    FB_SHARED_SETTINGS_KEYS.forEach((k) => {
+      if (state.settings && typeof state.settings[k] !== 'undefined') {
+        sharedSettings[k] = state.settings[k];
+      }
+    });
+    return {
+      shift: state.shift || null,
+      treasuryBalance: Number(state.treasuryBalance || 0),
+      heldCarts: Array.isArray(state.heldCarts) ? state.heldCarts : [],
+      sharedSettings
+    };
+  }
+
+  function snapshotCollectionsToCache() {
+    const nextCache = {};
+    FB_COLLECTIONS.forEach((col) => {
+      const map = {};
+      const arr = Array.isArray(state[col]) ? state[col] : [];
+      arr.forEach((item, idx) => {
+        if (!item) return;
+        const key = fbSafeKey(item.id || ('idx_' + idx));
+        map[key] = JSON.stringify(item);
+      });
+      nextCache[col] = map;
+    });
+    fbLastCache = nextCache;
+    fbLastSingletonJson = JSON.stringify(buildFirebaseSingletonPayload());
+  }
+
+  function buildFullFirebasePayload() {
+    const collections = {};
+    FB_COLLECTIONS.forEach((col) => {
+      const obj = {};
+      const arr = Array.isArray(state[col]) ? state[col] : [];
+      arr.forEach((item, idx) => {
+        if (!item) return;
+        const key = fbSafeKey(item.id || ('idx_' + idx));
+        obj[key] = JSON.parse(JSON.stringify(item));
+      });
+      collections[col] = obj;
+    });
+    return {
+      meta: {
+        updatedAt: Date.now(),
+        updatedAtStr: todayStr() + ' ' + nowTimeStr(),
+        updatedByDevice: DEVICE_ID
+      },
+      singleton: buildFirebaseSingletonPayload(),
+      collections
+    };
+  }
+
+  function scheduleFirebasePush() {
+    if (!fbRootRef || !state.settings || !state.settings.firebaseEnabled) return;
+    if (fbPushTimer) clearTimeout(fbPushTimer);
+    fbPushTimer = setTimeout(() => {
+      fbPushTimer = null;
+      pushDiffToFirebase(true);
+    }, 350);
+  }
+
+  async function pushDiffToFirebase(silent) {
+    if (!fbRootRef || !fbInitialSynced) return;
+    try {
+      const updates = {};
+      let hasChanges = false;
+      FB_COLLECTIONS.forEach((col) => {
+        const prevMap = fbLastCache[col] || {};
+        const currMap = {};
+        const arr = Array.isArray(state[col]) ? state[col] : [];
+        arr.forEach((item, idx) => {
+          if (!item) return;
+          const key = fbSafeKey(item.id || ('idx_' + idx));
+          const serialized = JSON.stringify(item);
+          currMap[key] = serialized;
+          if (prevMap[key] !== serialized) {
+            updates['collections/' + col + '/' + key] = JSON.parse(serialized);
+            hasChanges = true;
+          }
+        });
+        Object.keys(prevMap).forEach((oldKey) => {
+          if (!Object.prototype.hasOwnProperty.call(currMap, oldKey)) {
+            updates['collections/' + col + '/' + oldKey] = null;
+            hasChanges = true;
+          }
+        });
+        fbLastCache[col] = currMap;
+      });
+
+      const singletonPayload = buildFirebaseSingletonPayload();
+      const singletonJson = JSON.stringify(singletonPayload);
+      if (singletonJson !== fbLastSingletonJson) {
+        updates['singleton'] = singletonPayload;
+        fbLastSingletonJson = singletonJson;
+        hasChanges = true;
+      }
+
+      if (!hasChanges) {
+        if (!silent) showToast('البيانات متزامنة بالكامل مع Firebase ✓', 'success');
+        return;
+      }
+
+      updates['meta'] = {
+        updatedAt: Date.now(),
+        updatedAtStr: todayStr() + ' ' + nowTimeStr(),
+        updatedByDevice: DEVICE_ID
+      };
+
+      await fbRootRef.update(updates);
+      state.pendingCloudSync = false;
+      state.settings.lastFirebaseSync = todayStr() + ' ' + nowTimeStr();
+      saveState(true);
+      if (!silent) showToast('تمت المزامنة اللحظية مع Firebase بنجاح ⚡', 'success');
+    } catch (e) {
+      if (!silent) showToast('تعذر الرفع إلى Firebase — تأكد من قواعد الأمان والإنترنت', 'error');
+    }
+  }
+
+  function applyFirebaseCloudSnapshot(val, isFirstLoad) {
+    const cloudCols = (val && val.collections) ? val.collections : {};
+    const cloudSingleton = (val && val.singleton) ? val.singleton : null;
+
+    const toArray = (obj) => {
+      if (!obj || typeof obj !== 'object') return [];
+      return Object.values(obj).filter((x) => x && typeof x === 'object');
+    };
+
+    if (isFirstLoad) {
+      let localHadExtra = false;
+      FB_COLLECTIONS.forEach((col) => {
+        const cloudArr = toArray(cloudCols[col]);
+        const localArr = Array.isArray(state[col]) ? state[col] : [];
+        const merged = mergeArrayById(localArr, cloudArr, col === 'sales');
+        if (col === 'sales') {
+          merged.sort((a, b) => String((b.date || '') + ' ' + (b.time || '')).localeCompare(String((a.date || '') + ' ' + (a.time || ''))));
+        }
+        if (merged.length !== cloudArr.length) localHadExtra = true;
+        state[col] = merged;
+      });
+      if (cloudSingleton) {
+        const localHasSales = (state.sales || []).length > 0;
+        if (cloudSingleton.shift && (!state.shift || !localHasSales || (val.meta && val.meta.updatedAt > (state.lastModified || 0)))) {
+          state.shift = cloudSingleton.shift;
+        }
+        if (typeof cloudSingleton.treasuryBalance === 'number' && (!localHasSales || (val.meta && val.meta.updatedAt > (state.lastModified || 0)))) {
+          state.treasuryBalance = cloudSingleton.treasuryBalance;
+        }
+        if (Array.isArray(cloudSingleton.heldCarts)) {
+          state.heldCarts = mergeArrayById(state.heldCarts, cloudSingleton.heldCarts, false);
+        }
+        if (cloudSingleton.sharedSettings) {
+          FB_SHARED_SETTINGS_KEYS.forEach((k) => {
+            if (cloudSingleton.sharedSettings[k] && (!state.settings[k] || (val.meta && val.meta.updatedAt > (state.lastModified || 0)))) {
+              state.settings[k] = cloudSingleton.sharedSettings[k];
+            }
+          });
+        }
+      }
+      fbInitialSynced = true;
+      state.pendingCloudSync = false;
+      state.settings.lastFirebaseSync = todayStr() + ' ' + nowTimeStr();
+      saveState(true);
+      if (localHadExtra) {
+        snapshotCollectionsToCache();
+        fbRootRef.set(buildFullFirebasePayload()).catch(() => {});
+      } else {
+        snapshotCollectionsToCache();
+      }
+      renderAll();
+      return;
+    }
+
+    FB_COLLECTIONS.forEach((col) => {
+      const cloudArr = toArray(cloudCols[col]);
+      if (col === 'sales') {
+        cloudArr.sort((a, b) => String((b.date || '') + ' ' + (b.time || '')).localeCompare(String((a.date || '') + ' ' + (a.time || ''))));
+      }
+      state[col] = cloudArr;
+    });
+    if (cloudSingleton) {
+      if (cloudSingleton.shift) state.shift = cloudSingleton.shift;
+      if (typeof cloudSingleton.treasuryBalance === 'number') state.treasuryBalance = cloudSingleton.treasuryBalance;
+      if (Array.isArray(cloudSingleton.heldCarts)) state.heldCarts = cloudSingleton.heldCarts;
+      if (cloudSingleton.sharedSettings) {
+        FB_SHARED_SETTINGS_KEYS.forEach((k) => {
+          if (typeof cloudSingleton.sharedSettings[k] !== 'undefined') {
+            state.settings[k] = cloudSingleton.sharedSettings[k];
+          }
+        });
+      }
+    }
+    snapshotCollectionsToCache();
+    state.pendingCloudSync = false;
+    state.settings.lastFirebaseSync = todayStr() + ' ' + nowTimeStr();
+    saveState(true);
+
+    const modalEl = document.getElementById('modal-overlay');
+    const modalOpen = modalEl && !modalEl.classList.contains('hidden');
+    const activeEl = document.activeElement;
+    const isTyping = activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
+    if (modalOpen || isTyping) {
+      fbPendingRender = true;
+      showToast('وصل تحديث لحظي من جهاز آخر ⚡', 'info');
+    } else {
+      renderAll();
+      showToast('تم التحديث اللحظي من جهاز آخر ⚡', 'success');
+    }
+  }
+
+  function disconnectFirebaseRealtime() {
+    try {
+      if (fbRootRef) { fbRootRef.off(); fbRootRef = null; }
+      if (fbConnRef) { fbConnRef.off(); fbConnRef = null; }
+      if (fbPushTimer) { clearTimeout(fbPushTimer); fbPushTimer = null; }
+    } catch (_) {}
+    fbConnected = false;
+    fbInitialSynced = false;
+    updateFirebaseStatusUI();
+  }
+
+  function initFirebaseRealtime(showFeedback) {
+    disconnectFirebaseRealtime();
+    if (!state.settings || !state.settings.firebaseEnabled || !state.settings.firebaseConfigText) {
+      updateFirebaseStatusUI();
+      return;
+    }
+    if (typeof window.firebase === 'undefined' || !window.firebase.database) {
+      if (showFeedback) showToast('مكتبة Firebase لم تُحمّل بعد (تأكد من الاتصال بالإنترنت وأعد تحميل الصفحة)', 'warning');
+      updateFirebaseStatusUI();
+      return;
+    }
+    const cfg = parseFirebaseConfig(state.settings.firebaseConfigText);
+    if (!cfg) {
+      if (showFeedback) showToast('رابط أو كود Firebase غير صحيح', 'error');
+      updateFirebaseStatusUI();
+      return;
+    }
+    const syncKey = (state.settings.firebaseSyncKey || 'workshop-main').replace(/[^a-zA-Z0-9_-]/g, '_');
+    try {
+      if (fbApp && fbActiveDbUrl !== cfg.databaseURL) {
+        try { fbApp.delete(); } catch (_) {}
+        fbApp = null;
+      }
+      if (!fbApp) {
+        const appName = 'workshop_pos_rtdb_' + Date.now();
+        fbApp = window.firebase.initializeApp(cfg, appName);
+        fbActiveDbUrl = cfg.databaseURL;
+      }
+      fbDb = fbApp.database();
+      fbConnRef = fbDb.ref('.info/connected');
+      fbConnRef.on('value', (snap) => {
+        fbConnected = snap.val() === true;
+        updateFirebaseStatusUI();
+      });
+
+      fbRootRef = fbDb.ref('workshops/' + syncKey);
+      fbRootRef.on('value', (snap) => {
+        const val = snap.val();
+        if (!fbInitialSynced) {
+          if (!val || !val.collections) {
+            fbInitialSynced = true;
+            snapshotCollectionsToCache();
+            fbRootRef.set(buildFullFirebasePayload()).then(() => {
+              state.pendingCloudSync = false;
+              state.settings.lastFirebaseSync = todayStr() + ' ' + nowTimeStr();
+              saveState(true);
+              if (showFeedback) showToast('تم ربط Firebase ورفع بيانات الورشة بنجاح ⚡', 'success');
+            }).catch(() => {
+              if (showFeedback) showToast('تعذر الكتابة في Firebase — تأكد من تفعيل قواعد القراءة والكتابة (Rules)', 'error');
+            });
+          } else {
+            applyFirebaseCloudSnapshot(val, true);
+            if (showFeedback) showToast('تم الاتصال ودمج البيانات مع Firebase بنجاح ⚡', 'success');
+          }
+          return;
+        }
+        if (!val) return;
+        if (val.meta && val.meta.updatedByDevice === DEVICE_ID) return;
+        applyFirebaseCloudSnapshot(val, false);
+      }, (err) => {
+        if (showFeedback) showToast('خطأ في صلاحيات Firebase: ' + (err && err.message ? err.message : 'تحقق من Rules'), 'error');
+      });
+    } catch (e) {
+      if (showFeedback) showToast('تعذر تشغيل Firebase: ' + (e && e.message ? e.message : ''), 'error');
+    }
+  }
+
+  async function forceFirebaseSync() {
+    if (!state.settings.firebaseConfigText || !parseFirebaseConfig(state.settings.firebaseConfigText)) {
+      switchTab('settings');
+      showToast('أدخل رابط Firebase في الإعدادات أولاً', 'info');
+      return;
+    }
+    if (!fbRootRef || !fbInitialSynced) {
+      state.settings.firebaseEnabled = true;
+      saveState(true);
+      initFirebaseRealtime(true);
+      return;
+    }
+    setHeaderSyncSpinning(true);
+    try {
+      const snap = await fbRootRef.once('value');
+      const val = snap.val();
+      if (val && val.collections) {
+        applyFirebaseCloudSnapshot(val, true);
+        showToast('تمت المزامنة والدمج اللحظي مع Firebase بنجاح ⚡', 'success');
+      } else {
+        await fbRootRef.set(buildFullFirebasePayload());
+        snapshotCollectionsToCache();
+        state.pendingCloudSync = false;
+        state.settings.lastFirebaseSync = todayStr() + ' ' + nowTimeStr();
+        saveState(true);
+        showToast('تم رفع البيانات إلى Firebase بنجاح ⚡', 'success');
+      }
+    } catch (e) {
+      showToast('تعذر المزامنة مع Firebase — تحقق من الإنترنت وصلاحيات القاعدة', 'error');
+    } finally {
+      setHeaderSyncSpinning(false);
+    }
+  }
+
+  function openFirebaseGuideModal() {
+    const currentKey = (state.settings.firebaseSyncKey || 'workshop-main').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const rulesCode = `{
+  "rules": {
+    "workshops": {
+      "${currentKey}": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}`;
+    openModal('دليل تفعيل المزامنة اللحظية (Firebase Realtime) في 5 دقايق', `
+      <div class="space-y-3 text-xs leading-relaxed">
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 font-semibold">
+          مجاني تماماً على خطة <b>Spark</b> من Google (بدون فيزا) — الفاتورة بتسمّع بين الجهاز الرئيسي والفرعي والموبايل في أقل من ثانية!
+        </div>
+        <ol class="list-decimal pr-5 space-y-2 text-slate-700">
+          <li>افتح موقع <a href="https://console.firebase.google.com/" target="_blank" rel="noopener" class="text-blue-600 font-bold underline">console.firebase.google.com</a> وسجّل بنفس إيميلك على Gmail.</li>
+          <li>اضغط <b>Create a project</b> (إنشاء مشروع)، اكتب اسم زي <code class="px-1.5 py-0.5 bg-slate-100 rounded font-mono">workshop-pos</code>، أوقف Google Analytics واضغط <b>Create project</b>.</li>
+          <li>من القائمة الجانبية اضغط <b>Build ← Realtime Database</b> ثم اضغط <b>Create Database</b>.</li>
+          <li>اختر أقرب سيرفر (مثلاً <b>Europe</b>) واضغط Next ثم اختر <b>Start in test mode</b> واضغط <b>Enable</b>.</li>
+          <li>انسخ الرابط اللي هيظهر فوق القاعدة (شكله زي <code dir="ltr" class="px-1.5 py-0.5 bg-slate-100 rounded font-mono">https://workshop-pos-xxxx-default-rtdb.firebasedatabase.app</code>) وحطه في خانة Firebase في إعدادات البرنامج على كل الأجهزة واضغط <b>حفظ والاتصال الآن</b>.</li>
+          <li><b>خطوة مهمة عشان المزامنة متقفش بعد 30 يوم:</b> افتح تبويب <b>Rules</b> في Firebase، امسح اللي فيه، والصق القواعد دي واضغط <b>Publish</b>:</li>
+        </ol>
+        <div class="relative">
+          <pre id="fb-rules-block" dir="ltr" class="bg-slate-900 text-emerald-300 p-3 rounded-xl text-[11px] font-mono overflow-x-auto text-left">${esc(rulesCode)}</pre>
+          <button type="button" id="btn-copy-fb-rules" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-[11px]">نسخ القواعد</button>
+        </div>
+        <p class="text-[11px] text-slate-500">نصيحة أمان: غيّر "مفتاح الورشة" في الإعدادات لكلمة سرية خاصة بيك (مثلاً <code class="font-mono">ebdaa_ps_7790</code>) وحط نفس المفتاح في قواعد Rules فوق وعلى كل أجهزتك.</p>
+      </div>
+    `, 'max-w-2xl');
+    document.getElementById('btn-copy-fb-rules').addEventListener('click', () => {
+      copyToClipboard(rulesCode);
+      showToast('تم نسخ قواعد Firebase بنجاح', 'success');
+    });
+  }
+
   function openAppsScriptGuideModal() {
     const scriptCode = `function doPost(e) {
   try {
@@ -6748,7 +7318,11 @@ function doGet(e) {
   document.getElementById('btn-appearance').addEventListener('click', openAppearanceModal);
   document.getElementById('btn-header-shift').addEventListener('click', openShiftModal);
   document.getElementById('btn-header-sync').addEventListener('click', () => {
-    smartTwoWaySync();
+    if (state.settings && state.settings.firebaseEnabled && state.settings.firebaseConfigText && state.settings.firebaseConfigText.trim()) {
+      forceFirebaseSync();
+    } else {
+      smartTwoWaySync();
+    }
   });
   document.getElementById('btn-header-role').addEventListener('click', () => openRoleModal());
   document.getElementById('btn-quick-backup').addEventListener('click', exportBackupJSON);
@@ -6893,6 +7467,7 @@ function doGet(e) {
   renderAll();
   setupAutoCloudPullTimer();
   setupPwaIconAndManifest();
+  initFirebaseRealtime(false);
   setTimeout(triggerInstantCloudPull, 300);
 })();
 </script>
