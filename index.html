@@ -9,6 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="كاشير الورشة" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23059669'/%3E%3Cstop offset='100%25' stop-color='%230f172a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='url(%23g)'/%3E%3Cpath d='M36 42h56v12H36zM36 62h36v10H36zM36 80h46v10H36z' fill='%23ffffff' opacity='0.92'/%3E%3Ccircle cx='88' cy='76' r='16' fill='%23fbbf24'/%3E%3Cpath d='M88 66v20M78 76h20' stroke='%230f172a' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E" />
   <title>نظام كاشير وحسابات ورشة الليزر والدعاية والطباعة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -27,13 +30,40 @@
       --bg-card: #ffffff;
       --bg-subtle: #f8fafc;
       --border-soft: #e2e8f0;
-      --app-font: 'Segoe UI', Tahoma, 'Geeza Pro', Arial, sans-serif;
+      --app-font: 'Cairo', 'Segoe UI', Tahoma, 'Geeza Pro', Arial, sans-serif;
     }
     body {
       font-family: var(--app-font);
       background-color: var(--bg-page);
       color: #0f172a;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
       transition: background-color 0.22s ease, color 0.22s ease;
+    }
+    /* Slim Modern Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.7); }
+    body.dark-mode ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.65); }
+    input:focus, select:focus, textarea:focus {
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+    .kpi-card {
+      transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.16s ease;
+    }
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.15);
+    }
+    body.dark-mode .kpi-card:hover {
+      box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.55);
+    }
+    .pos-sticky-cart {
+      box-shadow: 0 12px 30px -12px rgba(15, 23, 42, 0.14);
+    }
+    body.dark-mode .pos-sticky-cart {
+      box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.55);
     }
     header { background-color: var(--bg-header) !important; }
     aside#sidebar { background-color: var(--bg-sidebar) !important; }
@@ -189,25 +219,27 @@
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- POS Sound Toggle -->
-        <button id="btn-toggle-sound" title="تشغيل/كتم أصوات الكاشير" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 transition">
-          <i id="sound-icon" data-lucide="volume-2" class="w-4 h-4"></i>
-        </button>
-
-        <!-- Fullscreen Toggle (Desktop) -->
-        <button id="btn-toggle-fullscreen" title="وضع ملء الشاشة" class="hidden sm:inline-flex p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
-          <i data-lucide="maximize" class="w-4 h-4"></i>
-        </button>
-
-        <!-- Dark / Light Mode Toggle -->
-        <button id="btn-toggle-theme" title="تبديل الوضع الليلي والنهاري" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 transition">
-          <i id="theme-icon" data-lucide="moon" class="w-4 h-4"></i>
-        </button>
-
-        <!-- Quick Appearance (Font & Color) -->
-        <button id="btn-appearance" title="الألوان والخط وتصميم الفاتورة" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 transition">
-          <i data-lucide="palette" class="w-4 h-4"></i>
-        </button>
+        <!-- Compact Utility Tools Popover (Sound / Fullscreen / Theme / Appearance) -->
+        <div class="relative" id="header-tools-wrap">
+          <button id="btn-header-more" type="button" title="أدوات العرض والصوت والمظهر" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 text-slate-200 text-xs font-semibold transition">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-sky-300"></i>
+            <span class="hidden md:inline">العرض</span>
+          </button>
+          <div id="header-tools-popover" class="hidden absolute left-0 top-full mt-2 w-52 bg-slate-900 text-slate-100 border border-slate-700/90 rounded-2xl shadow-2xl p-2 space-y-1 z-50">
+            <button id="btn-toggle-theme" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-semibold transition">
+              <span class="flex items-center gap-2"><i id="theme-icon" data-lucide="moon" class="w-4 h-4 text-amber-300"></i> الوضع الليلي / النهاري</span>
+            </button>
+            <button id="btn-appearance" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-semibold transition">
+              <span class="flex items-center gap-2"><i data-lucide="palette" class="w-4 h-4 text-sky-300"></i> الألوان والخط والفاتورة</span>
+            </button>
+            <button id="btn-toggle-sound" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-semibold transition">
+              <span class="flex items-center gap-2"><i id="sound-icon" data-lucide="volume-2" class="w-4 h-4 text-emerald-300"></i> أصوات الكاشير</span>
+            </button>
+            <button id="btn-toggle-fullscreen" type="button" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-semibold transition">
+              <span class="flex items-center gap-2"><i data-lucide="maximize" class="w-4 h-4 text-slate-300"></i> ملء الشاشة</span>
+            </button>
+          </div>
+        </div>
 
         <!-- Shift Badge -->
         <button id="btn-header-shift" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition border">
@@ -286,7 +318,7 @@
   </button>
 
   <!-- Mobile Bottom Navigation Bar -->
-  <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-900 text-slate-300 border-t border-slate-800 grid grid-cols-5 h-14 px-1">
+  <nav id="mobile-bottom-nav" style="padding-bottom: env(safe-area-inset-bottom, 0px);" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-900/95 backdrop-blur-md text-slate-300 border-t border-white/10 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] grid grid-cols-5 min-h-[3.6rem] px-1">
     <button data-bnav="pos" class="flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold">
       <i data-lucide="shopping-cart" class="w-4 h-4"></i><span>الكاشير</span>
     </button>
@@ -358,7 +390,8 @@
   };
 
   const FONTS = {
-    modern:  { name: 'عصري واضح (Segoe / Sans)',   css: "'Segoe UI', Tahoma, 'Geeza Pro', Arial, sans-serif" },
+    modern:  { name: 'كايرو العصري (Cairo)',        css: "'Cairo', 'Segoe UI', Tahoma, sans-serif" },
+    ibm:     { name: 'احترافي هادئ (IBM Plex)',     css: "'IBM Plex Sans Arabic', 'Cairo', 'Segoe UI', sans-serif" },
     classic: { name: 'كلاسيكي رسمي (Tahoma)',      css: "Tahoma, 'Segoe UI', Arial, sans-serif" },
     clean:   { name: 'هندسي ناعم (Arial / System)', css: "Arial, Helvetica, 'Geeza Pro', sans-serif" },
     mono:    { name: 'محاسبي للأرقام (Monospace)', css: "'Courier New', Tahoma, monospace" }
@@ -1598,66 +1631,66 @@
         </div>
         ${state.settings.showTodayStrip ? `
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div class="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-              <div><div class="text-[11px] text-slate-500">مبيعات اليوم</div><div class="font-extrabold text-base text-slate-900">${fmt(todayTotalSales)}</div></div>
-              <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
+            <div class="kpi-card bg-white rounded-2xl border border-slate-200 border-r-4 border-r-emerald-500 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+              <div><div class="text-[11px] font-semibold text-slate-500">مبيعات اليوم</div><div class="font-black text-base sm:text-lg text-slate-900 leading-tight">${fmt(todayTotalSales)}</div></div>
+              <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-              <div><div class="text-[11px] text-slate-500">فواتير اليوم</div><div class="font-extrabold text-base text-slate-900">${todaySalesList.length}</div></div>
-              <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="receipt" class="w-4 h-4"></i></div>
+            <div class="kpi-card bg-white rounded-2xl border border-slate-200 border-r-4 border-r-blue-500 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+              <div><div class="text-[11px] font-semibold text-slate-500">فواتير اليوم</div><div class="font-black text-base sm:text-lg text-slate-900 leading-tight">${todaySalesList.length}</div></div>
+              <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"><i data-lucide="receipt" class="w-4 h-4"></i></div>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-              <div><div class="text-[11px] text-slate-500">الخزنة الآن</div><div class="font-extrabold text-base text-emerald-600">${fmt(state.treasuryBalance)}</div></div>
-              <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="wallet" class="w-4 h-4"></i></div>
+            <div class="kpi-card bg-white rounded-2xl border border-slate-200 border-r-4 border-r-amber-500 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+              <div><div class="text-[11px] font-semibold text-slate-500">الخزنة الآن</div><div class="font-black text-base sm:text-lg text-emerald-600 leading-tight">${fmt(state.treasuryBalance)}</div></div>
+              <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><i data-lucide="wallet" class="w-4 h-4"></i></div>
             </div>
-            <div class="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
-              <div><div class="text-[11px] text-slate-500">طلبات جاهزة للتسليم</div><div class="font-extrabold text-base text-indigo-600">${readyJobsCount}</div></div>
-              <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="clipboard-check" class="w-4 h-4"></i></div>
+            <div class="kpi-card bg-white rounded-2xl border border-slate-200 border-r-4 border-r-indigo-500 px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+              <div><div class="text-[11px] font-semibold text-slate-500">طلبات جاهزة</div><div class="font-black text-base sm:text-lg text-indigo-600 leading-tight">${readyJobsCount}</div></div>
+              <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i data-lucide="clipboard-check" class="w-4 h-4"></i></div>
             </div>
           </div>
         ` : ''}
 
       <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <!-- Products & Calculators Column -->
-        <div class="xl:col-span-7 space-y-3">
+        <div class="xl:col-span-7 space-y-2.5">
           ${!state.shift.isOpen ? `
-            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center justify-between gap-3">
-              <div class="text-sm text-amber-900 font-semibold">الوردية مغلقة حالياً. افتح وردية جديدة لبدء البيع.</div>
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-center justify-between gap-3">
+              <div class="text-xs sm:text-sm text-amber-900 font-bold">الوردية مغلقة حالياً. افتح وردية جديدة لبدء البيع.</div>
               <button id="btn-pos-open-shift" class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0">فتح وردية الآن</button>
             </div>
           ` : ''}
 
-          <div class="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm space-y-3">
-            <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm space-y-2.5">
+            <div class="flex flex-col sm:flex-row gap-2">
               <div class="relative flex-1">
                 <i data-lucide="scan-barcode" class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2"></i>
-                <input id="pos-barcode-input" type="text" value="${esc(posState.search)}" placeholder="امسح الباركود واضغط Enter أو ابحث بالصنف..." class="w-full pr-9 pl-3 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-emerald-500 outline-none" />
+                <input id="pos-barcode-input" type="text" value="${esc(posState.search)}" placeholder="امسح الباركود أو ابحث بالصنف (F2)..." class="w-full pr-9 pl-3 py-2 text-sm rounded-xl border border-slate-300 focus:border-emerald-500 outline-none transition" />
               </div>
               <div class="inline-flex rounded-xl bg-slate-100 p-1 shrink-0">
                 ${['retail', 'wholesale', 'carton'].map((t) => `
-                  <button data-pos-tier="${t}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  <button data-pos-tier="${t}" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
                     posState.priceTier === t ? 'btn-accent shadow-sm' : 'text-slate-600 hover:text-slate-900'
                   }">${getTierLabel(t)}</button>
                 `).join('')}
               </div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button id="btn-open-metric-calc" class="py-2.5 px-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
-                <i data-lucide="ruler" class="w-4 h-4 text-teal-600 shrink-0"></i>
-                <span class="truncate">حاسبة المقاسات</span>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <button id="btn-open-metric-calc" title="حاسبة المقاسات (F6)" class="py-1.5 px-2.5 rounded-xl bg-teal-50/80 hover:bg-teal-100 border border-teal-200/80 text-teal-900 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="ruler" class="w-3.5 h-3.5 text-teal-600 shrink-0"></i>
+                <span class="truncate">المقاسات</span>
               </button>
-              <button id="btn-open-box-calc" class="py-2.5 px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
-                <i data-lucide="box" class="w-4 h-4 text-indigo-600 shrink-0"></i>
-                <span class="truncate">حاسبة البوكسات</span>
+              <button id="btn-open-box-calc" title="حاسبة البوكسات (F4)" class="py-1.5 px-2.5 rounded-xl bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-900 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="box" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+                <span class="truncate">البوكسات</span>
               </button>
-              <button id="btn-quick-item" title="إضافة صنف أو خدمة سريعة للفاتورة فقط (F3)" class="py-2.5 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
-                <i data-lucide="zap" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <button id="btn-quick-item" title="إضافة صنف أو خدمة سريعة للفاتورة فقط (F3)" class="py-1.5 px-2.5 rounded-xl bg-amber-50/80 hover:bg-amber-100 border border-amber-200/80 text-amber-900 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-600 shrink-0"></i>
                 <span class="truncate">+ صنف سريع</span>
               </button>
-              <button id="btn-pos-add-product" title="إضافة صنف جديد وحفظه في المخزون" class="py-2.5 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-sm">
-                <i data-lucide="package-plus" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                <span class="truncate">+ صنف للمخزون</span>
+              <button id="btn-pos-add-product" title="إضافة صنف جديد وحفظه في المخزون" class="py-1.5 px-2.5 rounded-xl bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/80 text-emerald-900 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="package-plus" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+                <span class="truncate">+ للمخزون</span>
               </button>
             </div>
 
@@ -1730,24 +1763,31 @@
                 `;
               }
               const showCardStepper = inCartQty > 0 && !(isMetricUnit(uType) && posState.priceTier !== 'carton');
+              const catStr = String(p.category || '');
+              const autoIcon = /ليزر|قص|حفر|اكريليك|خشب/.test(catStr) ? 'scissors' : /طباع|بانر|فينيل|استيكر|كروت|دعاي/.test(catStr) ? 'printer' : isMetricUnit(uType) ? 'ruler' : 'layers';
+              const stockPct = isOut ? 0 : Math.min(100, Math.max(12, Math.round((Number(p.stock || 0) / Math.max(1, (Number(p.minStock || 5) * 3))) * 100)));
               return `
-                <div role="button" tabindex="0" data-add-product="${p.id}" style="border-top: 3px solid ${catColor};" class="card-interactive cursor-pointer ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-xl border border-slate-200 p-2 flex flex-col justify-between gap-1.5 group select-none">
+                <div role="button" tabindex="0" data-add-product="${p.id}" style="border-top: 3px solid ${catColor};" class="card-interactive cursor-pointer ${inCartQty > 0 ? 'card-in-cart' : ''} relative text-right bg-white rounded-2xl border border-slate-200 p-2 flex flex-col justify-between gap-1.5 group select-none overflow-hidden">
                   ${inCartQty > 0 && !showCardStepper ? `<span class="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold btn-accent shadow-sm">${fmtNum(inCartQty)}</span>` : ''}
                   <div>
-                    ${p.image ? `<div class="w-full h-14 mb-1 rounded-lg overflow-hidden bg-slate-100 border border-slate-100"><img src="${p.image}" alt="${esc(p.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-200" /></div>` : ''}
-                    <div class="flex items-center justify-between gap-1 mb-0.5">
-                      <div class="flex items-center gap-1">
-                        <span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold ${unitBadge(uType)}">${esc(unitShort(uType, p.unitName))}</span>
-                        ${hasPromo ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-600 text-white">عرض</span>' : ''}
+                    ${p.image ? `<div class="w-full h-14 mb-1 rounded-xl overflow-hidden bg-slate-100 border border-slate-100"><img src="${p.image}" alt="${esc(p.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-200" /></div>` : ''}
+                    <div class="flex items-center justify-between gap-1 mb-1">
+                      <div class="flex items-center gap-1 min-w-0">
+                        ${!p.image ? `<span class="w-5 h-5 rounded-md flex items-center justify-center shrink-0" style="background:${catColor}18;color:${catColor};"><i data-lucide="${autoIcon}" class="w-3 h-3"></i></span>` : ''}
+                        <span class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold ${unitBadge(uType)} truncate">${esc(unitShort(uType, p.unitName))}</span>
+                        ${hasPromo ? '<span class="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-rose-600 text-white shrink-0">عرض</span>' : ''}
                       </div>
-                      <div class="flex items-center gap-1">
+                      <div class="flex items-center gap-1 shrink-0">
                         <span title="الرصيد: ${fmtNum(p.stock)}" class="w-2 h-2 rounded-full ${stockDot} shrink-0"></span>
                         <button type="button" data-edit-product-pos="${p.id}" title="تعديل الصنف" class="w-5 h-5 rounded-md bg-slate-100/80 hover:bg-blue-100 text-slate-500 hover:text-blue-700 flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition">
                           <i data-lucide="pencil" class="w-2.5 h-2.5"></i>
                         </button>
                       </div>
                     </div>
-                    <div class="font-bold text-slate-900 text-xs leading-tight line-clamp-2 min-h-[2rem]">${esc(p.name)}</div>
+                    <div class="font-bold text-slate-900 text-xs leading-snug line-clamp-2 min-h-[2rem]">${esc(p.name)}</div>
+                    <div class="mt-1 h-1 w-full rounded-full bg-slate-100 overflow-hidden" title="الرصيد الحالي: ${fmtNum(p.stock)}">
+                      <div class="h-full rounded-full ${stockDot} transition-all" style="width:${stockPct}%"></div>
+                    </div>
                   </div>
                   <div class="pt-1 border-t border-slate-100 flex items-center justify-between gap-1">
                     <div class="min-w-0">
@@ -1772,9 +1812,9 @@
           </div>
         </div>
 
-        <!-- Cart & Checkout Column -->
-        <div id="pos-cart-panel" class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col">
-          <div class="px-4 py-3 bg-slate-900 text-white rounded-t-2xl flex items-center justify-between">
+        <!-- Cart & Checkout Column (Sticky Full-Height on Desktop) -->
+        <div id="pos-cart-panel" class="pos-sticky-cart xl:col-span-5 xl:sticky xl:top-2 xl:max-h-[calc(100vh-4.8rem)] xl:overflow-y-auto bg-white rounded-2xl border border-slate-200 flex flex-col">
+          <div class="px-4 py-2.5 bg-gradient-to-l from-slate-900 to-slate-800 text-white rounded-t-2xl flex items-center justify-between shrink-0">
             <div class="flex items-center gap-2">
               <i data-lucide="receipt" class="w-4 h-4 text-emerald-400"></i>
               <span class="font-bold text-sm">سلة الفاتورة الحالية</span>
@@ -1826,9 +1866,9 @@
           </div>
 
           <!-- Cart Items -->
-          <div class="p-3 space-y-2 max-h-72 overflow-y-auto">
+          <div class="p-2.5 space-y-2 max-h-64 overflow-y-auto">
             ${posState.cart.length === 0 ? `
-              <div class="py-10 text-center text-slate-400 text-sm">
+              <div class="py-4 text-center text-slate-400 text-xs">
                 <i data-lucide="shopping-bag" class="w-8 h-8 mx-auto mb-2 opacity-40"></i>
                 اضغط على أي صنف أو استخدم حاسبة المقاسات أو البوكسات
               </div>
@@ -5327,20 +5367,36 @@
           </div>
 
           <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 space-y-3 h-fit">
-            <h3 class="font-bold text-sm text-slate-900">قائمة المناديب (${state.couriers.length})</h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-bold text-sm text-slate-900">قائمة المناديب (${state.couriers.length})</h3>
+              <button id="btn-add-courier-inline" type="button" class="px-2.5 py-1 rounded-lg btn-accent text-[11px] font-bold flex items-center gap-1">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> إضافة مندوب
+              </button>
+            </div>
             <div class="space-y-2">
-              ${state.couriers.map((cr) => {
+              ${state.couriers.length === 0 ? '<p class="text-xs text-slate-400 text-center py-6">لا يوجد مناديب مضافين بعد — اضغط "إضافة مندوب"</p>' : state.couriers.map((cr) => {
                 const activeCount = state.deliveries.filter((d) => d.courierId === cr.id && d.status !== 'delivered' && d.status !== 'cancelled').length;
                 const deliveredTotal = state.deliveries.filter((d) => d.courierId === cr.id && d.status === 'delivered').reduce((s, d) => s + d.orderAmount, 0);
                 return `
-                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
-                    <div>
-                      <div class="font-bold text-slate-900">${esc(cr.name)}</div>
-                      <div class="text-slate-500 font-mono">${esc(cr.phone)}</div>
+                  <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="font-bold text-slate-900 truncate">${esc(cr.name)}</div>
+                        <div class="text-slate-500 font-mono" dir="ltr">${esc(cr.phone)}</div>
+                        ${cr.notes ? `<div class="text-[11px] text-slate-500 mt-0.5">${esc(cr.notes)}</div>` : ''}
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" data-edit-courier="${cr.id}" title="تعديل بيانات المندوب" class="p-1.5 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 text-slate-600 hover:text-blue-700 transition">
+                          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button type="button" data-delete-courier="${cr.id}" title="حذف المندوب" class="p-1.5 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-slate-600 hover:text-rose-600 transition">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
                     </div>
-                    <div class="text-left">
-                      <div class="font-bold text-blue-700">${activeCount} طلب جاري</div>
-                      <div class="text-emerald-700">تم تسليم: ${fmtNum(deliveredTotal)}</div>
+                    <div class="pt-1.5 border-t border-slate-200/70 flex items-center justify-between text-[11px]">
+                      <span class="font-bold text-blue-700">${activeCount} طلب جاري</span>
+                      <span class="text-emerald-700 font-semibold">تم تسليم: ${fmtNum(deliveredTotal)}</span>
                     </div>
                   </div>
                 `;
@@ -5362,26 +5418,81 @@
         }
       });
     });
-    document.getElementById('btn-add-courier').addEventListener('click', openCourierModal);
+    document.getElementById('btn-add-courier').addEventListener('click', () => openCourierModal());
+    const btnAddCrInline = document.getElementById('btn-add-courier-inline');
+    if (btnAddCrInline) btnAddCrInline.addEventListener('click', () => openCourierModal());
+    document.querySelectorAll('[data-edit-courier]').forEach((b) => {
+      b.addEventListener('click', () => openCourierModal(b.getAttribute('data-edit-courier')));
+    });
+    document.querySelectorAll('[data-delete-courier]').forEach((b) => {
+      b.addEventListener('click', () => openDeleteCourierModal(b.getAttribute('data-delete-courier')));
+    });
     document.getElementById('btn-add-delivery').addEventListener('click', openDeliveryModal);
   }
 
-  function openCourierModal() {
+  function openCourierModal(editId) {
+    const existing = editId ? state.couriers.find((c) => c.id === editId) : null;
     openModal(
-      'إضافة مندوب توصيل جديد',
+      existing ? 'تعديل بيانات المندوب' : 'إضافة مندوب توصيل جديد',
       `<form id="form-courier" class="space-y-3">
-        <div><label class="block text-xs font-bold mb-1">اسم المندوب *</label><input id="cr-name" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
-        <div><label class="block text-xs font-bold mb-1">رقم الهاتف *</label><input id="cr-phone" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
-        <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">حفظ المندوب</button>
+        <div><label class="block text-xs font-bold mb-1">اسم المندوب *</label><input id="cr-name" value="${esc(existing ? existing.name : '')}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+        <div><label class="block text-xs font-bold mb-1">رقم الهاتف *</label><input id="cr-phone" dir="ltr" value="${esc(existing ? existing.phone : '')}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono" /></div>
+        <div><label class="block text-xs font-bold mb-1">ملاحظات / المنطقة (اختياري)</label><input id="cr-notes" value="${esc(existing && existing.notes ? existing.notes : '')}" placeholder="مثال: توصيل داخل بورسعيد / موتوسيكل" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">${existing ? 'حفظ التعديلات' : 'حفظ المندوب'}</button>
       </form>`
     );
     document.getElementById('form-courier').addEventListener('submit', (e) => {
       e.preventDefault();
-      state.couriers.push({ id: uid('CR'), name: document.getElementById('cr-name').value.trim(), phone: document.getElementById('cr-phone').value.trim() });
+      const name = document.getElementById('cr-name').value.trim();
+      const phone = document.getElementById('cr-phone').value.trim();
+      const notes = document.getElementById('cr-notes').value.trim();
+      if (!name) return;
+      if (existing) {
+        existing.name = name;
+        existing.phone = phone;
+        existing.notes = notes;
+        state.deliveries.forEach((d) => {
+          if (d.courierId === existing.id) d.courierName = name;
+        });
+        saveState();
+        closeModal();
+        renderAll();
+        showToast('تم تحديث بيانات المندوب بنجاح', 'success');
+      } else {
+        state.couriers.push({ id: uid('CR'), name, phone, notes });
+        saveState();
+        closeModal();
+        renderAll();
+        showToast('تمت إضافة المندوب بنجاح', 'success');
+      }
+    });
+  }
+
+  function openDeleteCourierModal(courierId) {
+    const cr = state.couriers.find((c) => c.id === courierId);
+    if (!cr) return;
+    const activeCount = state.deliveries.filter((d) => d.courierId === cr.id && d.status !== 'delivered' && d.status !== 'cancelled').length;
+    openModal(
+      'تأكيد حذف المندوب',
+      `<div class="space-y-4">
+        <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs leading-relaxed">
+          هل أنت متأكد من حذف المندوب <b>${esc(cr.name)}</b> (${esc(cr.phone)})؟
+          ${activeCount > 0 ? `<div class="mt-1 font-bold">تنبيه: يوجد حالياً ${activeCount} طلب توصيل جاري باسمه (ستبقى سجلات الطلبات كما هي ولن تُحذف).</div>` : ''}
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" id="btn-cancel-del-cr" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">إلغاء</button>
+          <button type="button" id="btn-confirm-del-cr" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">نعم، حذف المندوب</button>
+        </div>
+      </div>`
+    );
+    document.getElementById('btn-cancel-del-cr').addEventListener('click', closeModal);
+    document.getElementById('btn-confirm-del-cr').addEventListener('click', () => {
+      state.couriers = state.couriers.filter((c) => c.id !== courierId);
+      if (posState.courierId === courierId) posState.courierId = state.couriers[0] ? state.couriers[0].id : '';
       saveState();
       closeModal();
       renderAll();
-      showToast('تمت إضافة المندوب', 'success');
+      showToast('تم حذف المندوب بنجاح', 'info');
     });
   }
 
@@ -7307,6 +7418,20 @@ function doGet(e) {
   });
   document.getElementById('btn-header-pos').addEventListener('click', () => switchTab('pos'));
   document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+  const btnHeaderMore = document.getElementById('btn-header-more');
+  const headerToolsPop = document.getElementById('header-tools-popover');
+  if (btnHeaderMore && headerToolsPop) {
+    btnHeaderMore.addEventListener('click', (e) => {
+      e.stopPropagation();
+      headerToolsPop.classList.toggle('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#header-tools-wrap')) headerToolsPop.classList.add('hidden');
+    });
+    headerToolsPop.addEventListener('click', () => {
+      headerToolsPop.classList.add('hidden');
+    });
+  }
   document.getElementById('btn-toggle-theme').addEventListener('click', () => {
     const isCurrentlyDark = (THEME_PRESETS[state.settings.preset] || THEME_PRESETS.emerald_light).mode === 'dark';
     state.settings.preset = isCurrentlyDark ? 'emerald_light' : 'laser_dark';
