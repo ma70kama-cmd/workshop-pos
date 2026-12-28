@@ -2767,7 +2767,165 @@
     }
   }
 
+  function buildA4A5InvoiceBodyHtml(invoice, paperSize) {
+    const isA5 = paperSize === 'a5';
+    const customer = state.customers.find((c) => c.id === invoice.customerId);
+    const custPhone = (invoice.customerPhone || (customer ? customer.phone : '') || '').trim();
+    const invPaid = Number(invoice.paid) || 0;
+    const invRem = invoice.remaining != null ? invoice.remaining : Math.max(0, invoice.total - invPaid);
+    const prevDebt = invoice.previousDebt != null ? invoice.previousDebt : (customer ? Math.max(0, customer.debt - invRem) : 0);
+    const totalDebtNow = invoice.newTotalDebt != null ? invoice.newTotalDebt : (customer ? customer.debt : invRem);
+    const payLabelFull = invoice.paymentMethod === 'credit' && invPaid > 0
+      ? `جزئي (${PAY_LABELS[invoice.partialMethod] || 'نقدي'} + آجل)`
+      : (PAY_LABELS[invoice.paymentMethod] || invoice.paymentMethod);
+    const delRecord = state.deliveries.find((d) => d.invoiceId === invoice.id);
+    const hasDelivery = !!(invoice.isDelivery || invoice.deliveryFee > 0 || delRecord);
+    const courierName = invoice.courierName || (delRecord ? delRecord.courierName : '');
+    const delAddress = invoice.deliveryAddress || (delRecord ? delRecord.address : '');
+
+    const pad = isA5 ? '12px' : '20px';
+    const baseFs = isA5 ? '11px' : '12.5px';
+    const titleFs = isA5 ? '16px' : '20px';
+    const tblFs = isA5 ? '10.5px' : '12px';
+    const cellPad = isA5 ? '6px 7px' : '8px 10px';
+
+    const rowsHtml = invoice.items.map((it, idx) => `
+      <tr style="background:${idx % 2 === 1 ? '#f8fafc' : '#ffffff'};">
+        <td style="padding:${cellPad};border:1px solid #cbd5e1;text-align:center;color:#475569;font-weight:bold;">${idx + 1}</td>
+        <td style="padding:${cellPad};border:1px solid #cbd5e1;text-align:right;color:#0f172a;font-weight:600;">
+          ${esc(it.name)}
+          ${it.note ? `<div style="font-size:${isA5 ? '9.5px' : '11px'};color:#64748b;font-weight:normal;margin-top:2px;">• ${esc(it.note)}</div>` : ''}
+        </td>
+        <td style="padding:${cellPad};border:1px solid #cbd5e1;text-align:center;font-weight:bold;color:#0f172a;">${fmtNum(it.qty)}</td>
+        <td style="padding:${cellPad};border:1px solid #cbd5e1;text-align:center;color:#334155;">${fmtNum(it.price)}</td>
+        <td style="padding:${cellPad};border:1px solid #cbd5e1;text-align:left;font-weight:800;color:#0f172a;">${fmt(it.total)}</td>
+      </tr>
+    `).join('');
+
+    return `
+      <div dir="rtl" style="font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;color:#0f172a;background:#ffffff;padding:${pad};font-size:${baseFs};line-height:1.5;box-sizing:border-box;width:100%;">
+        <!-- Header -->
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:3px solid #0f172a;padding-bottom:${isA5 ? '10px' : '14px'};margin-bottom:${isA5 ? '10px' : '14px'};">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${state.settings.logo ? `<img src="${state.settings.logo}" style="height:${isA5 ? '44px' : '58px'};max-width:110px;object-fit:contain;border-radius:6px;" />` : ''}
+            <div>
+              <div style="font-size:${titleFs};font-weight:900;color:#0f172a;line-height:1.25;">${esc(state.settings.shopName)}</div>
+              ${state.settings.address ? `<div style="font-size:${isA5 ? '10px' : '11.5px'};color:#475569;margin-top:2px;">${esc(state.settings.address)}</div>` : ''}
+              ${state.settings.phone ? `<div style="font-size:${isA5 ? '10px' : '11.5px'};color:#334155;font-weight:700;" dir="ltr">ت: ${esc(state.settings.phone)}</div>` : ''}
+            </div>
+          </div>
+          <div style="background:#0f172a;color:#ffffff;padding:${isA5 ? '8px 12px' : '10px 16px'};border-radius:10px;text-align:center;min-width:${isA5 ? '125px' : '155px'};-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+            <div style="font-size:${isA5 ? '12px' : '14px'};font-weight:800;color:#34d399;">فاتورة مبيعات</div>
+            <div style="font-size:${isA5 ? '12px' : '14px'};font-weight:900;margin-top:2px;font-family:monospace;" dir="ltr">${esc(invoice.id)}</div>
+            <div style="font-size:${isA5 ? '9.5px' : '10.5px'};color:#cbd5e1;margin-top:2px;" dir="ltr">${esc(invoice.date)} • ${esc(invoice.time)}</div>
+          </div>
+        </div>
+
+        <!-- Customer & Payment Info -->
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:${isA5 ? '8px 10px' : '10px 14px'};margin-bottom:${isA5 ? '10px' : '14px'};-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div style="flex:1;min-width:160px;">
+            <div style="font-size:${isA5 ? '10px' : '11px'};color:#64748b;">بيانات العميل</div>
+            <div style="font-size:${isA5 ? '12.5px' : '14px'};font-weight:800;color:#0f172a;">${esc(invoice.customerName)}</div>
+            ${custPhone ? `<div style="font-size:${isA5 ? '10.5px' : '11.5px'};color:#334155;font-family:monospace;" dir="ltr">${esc(custPhone)}</div>` : ''}
+          </div>
+          <div style="text-align:left;min-width:130px;">
+            <div style="font-size:${isA5 ? '10px' : '11px'};color:#64748b;">طريقة الدفع</div>
+            <div style="font-weight:800;color:#059669;">${esc(payLabelFull)}</div>
+            ${hasDelivery ? `<div style="font-size:${isA5 ? '10px' : '11px'};color:#475569;margin-top:2px;">التوصيل${courierName ? `: ${esc(courierName)}` : ''}${delAddress ? ` — ${esc(delAddress)}` : ''}</div>` : ''}
+          </div>
+        </div>
+
+        <!-- Items Table -->
+        <table style="width:100%;border-collapse:collapse;font-size:${tblFs};margin-bottom:${isA5 ? '12px' : '16px'};">
+          <thead>
+            <tr style="background:#0f172a;color:#ffffff;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <th style="padding:${cellPad};border:1px solid #0f172a;text-align:center;width:34px;">#</th>
+              <th style="padding:${cellPad};border:1px solid #0f172a;text-align:right;">الصنف / المقاس / الوصف</th>
+              <th style="padding:${cellPad};border:1px solid #0f172a;text-align:center;width:62px;">الكمية</th>
+              <th style="padding:${cellPad};border:1px solid #0f172a;text-align:center;width:82px;">سعر الوحدة</th>
+              <th style="padding:${cellPad};border:1px solid #0f172a;text-align:left;width:96px;">الإجمالي</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+
+        <!-- Summary & Totals -->
+        <div style="display:flex;justify-content:flex-end;margin-bottom:${isA5 ? '12px' : '18px'};">
+          <div style="width:${isA5 ? '230px' : '285px'};background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:${isA5 ? '8px 10px' : '10px 14px'};-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+            <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #cbd5e1;">
+              <span style="color:#475569;">المجموع الفرعي:</span>
+              <span style="font-weight:700;">${fmt(invoice.subtotal)}</span>
+            </div>
+            ${invoice.discount > 0 ? `
+              <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #cbd5e1;color:#be123c;">
+                <span>الخصم:</span>
+                <span style="font-weight:700;">- ${fmt(invoice.discount)}</span>
+              </div>` : ''}
+            ${invoice.deliveryFee > 0 ? `
+              <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #cbd5e1;">
+                <span style="color:#475569;">رسوم التوصيل:</span>
+                <span style="font-weight:700;">${fmt(invoice.deliveryFee)}</span>
+              </div>` : ''}
+            <div style="display:flex;justify-content:space-between;padding:7px 8px;margin-top:6px;background:#0f172a;color:#ffffff;border-radius:8px;font-size:${isA5 ? '13px' : '15px'};font-weight:900;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <span>الصافي المطلوب:</span>
+              <span>${fmt(invoice.total)}</span>
+            </div>
+            ${invPaid > 0 && invRem > 0 ? `
+              <div style="display:flex;justify-content:space-between;padding:4px 0 2px;font-size:${isA5 ? '10.5px' : '11.5px'};color:#047857;">
+                <span>المدفوع الآن:</span><span style="font-weight:800;">${fmt(invPaid)}</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding:2px 0;font-size:${isA5 ? '10.5px' : '11.5px'};color:#be123c;">
+                <span>المتبقي من الفاتورة:</span><span style="font-weight:800;">${fmt(invRem)}</span>
+              </div>` : ''}
+            ${prevDebt > 0 ? `
+              <div style="display:flex;justify-content:space-between;padding:4px 0 2px;margin-top:3px;border-top:1px dashed #cbd5e1;font-size:${isA5 ? '10.5px' : '11.5px'};color:#475569;">
+                <span>مديونية سابقة (حساب قديم):</span><span style="font-weight:700;">${fmt(prevDebt)}</span>
+              </div>` : ''}
+            ${(prevDebt > 0 || totalDebtNow > 0) ? `
+              <div style="display:flex;justify-content:space-between;padding:4px 0 0;font-size:${isA5 ? '11px' : '12.5px'};font-weight:900;color:#9f1239;">
+                <span>إجمالي المديونية الكلي الآن:</span><span>${fmt(totalDebtNow)}</span>
+              </div>` : ''}
+          </div>
+        </div>
+
+        <!-- Signatures & Footer -->
+        <div style="display:flex;justify-content:space-between;gap:20px;margin-top:${isA5 ? '14px' : '24px'};padding-top:10px;border-top:1px dashed #cbd5e1;font-size:${isA5 ? '10.5px' : '11.5px'};color:#475569;">
+          <div style="text-align:center;flex:1;">
+            <div style="font-weight:700;color:#0f172a;margin-bottom:18px;">توقيع المستلم</div>
+            <div style="border-bottom:1px dotted #94a3b8;width:75%;margin:0 auto;"></div>
+          </div>
+          <div style="text-align:center;flex:1;">
+            <div style="font-weight:700;color:#0f172a;margin-bottom:18px;">توقيع الورشة / المحاسب</div>
+            <div style="border-bottom:1px dotted #94a3b8;width:75%;margin:0 auto;"></div>
+          </div>
+        </div>
+        ${state.settings.footerNote ? `<div style="text-align:center;margin-top:12px;font-size:${isA5 ? '10px' : '11px'};color:#64748b;font-weight:600;">${esc(state.settings.footerNote)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  function buildA4A5InvoiceFullDoc(invoice, paperSize) {
+    const isA5 = paperSize === 'a5';
+    return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<title>فاتورة ${esc(invoice.id)}</title>
+<style>
+  @page { size: ${isA5 ? 'A5 portrait' : 'A4 portrait'}; margin: ${isA5 ? '6mm' : '10mm'}; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ffffff; color: #0f172a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+</style>
+</head>
+<body>${buildA4A5InvoiceBodyHtml(invoice, paperSize)}</body>
+</html>`;
+  }
+
   function printCleanReceipt(invoice, receiptSize, tpl) {
+    if (receiptSize === 'a4' || receiptSize === 'a5') {
+      printViaIframe(buildA4A5InvoiceFullDoc(invoice, receiptSize));
+      return;
+    }
     const mm = receiptSize === '58' ? 58 : 80;
     const contentMm = mm === 58 ? 52 : 74;
     const baseFont = mm === 58 ? '10.5px' : '12px';
@@ -2964,32 +3122,62 @@
       return;
     }
     const safeName = String(filename || 'document.pdf').replace(/[\\/:*?"<>|]/g, '_');
-    const host = document.createElement('div');
-    host.style.cssText = `position:fixed; left:-99999px; top:0; width:${(opts && opts.widthPx) || 740}px; background:#fff; padding:16px; z-index:-1;`;
-    host.setAttribute('dir', 'rtl');
-    host.innerHTML = innerHtml;
-    document.body.appendChild(host);
-    showToast('جاري تجهيز ملف PDF...', 'info');
-    window.html2pdf()
-      .set({
-        margin: (opts && opts.margin != null) ? opts.margin : 8,
-        filename: safeName,
-        image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-        jsPDF: { unit: 'mm', format: (opts && opts.format) || 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
-      })
-      .from(host)
-      .save()
-      .then(() => {
-        host.remove();
-        showToast(`تم حفظ ملف PDF: ${safeName}`, 'success');
-      })
-      .catch(() => {
-        host.remove();
-        showToast('تعذر الحفظ المباشر — جاري فتح نافذة الطباعة لحفظه كـ PDF', 'warning');
-        if (fallbackFullDoc) printViaIframe(fallbackFullDoc);
-      });
+    const widthPx = (opts && opts.widthPx) || 740;
+    const format = (opts && opts.format) || 'a4';
+    const marginMm = (opts && opts.margin != null) ? opts.margin : 8;
+
+    // Mount at viewport (0, 0) behind a clean loading mask so html2canvas NEVER captures a blank offscreen canvas
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:fixed; inset:0; z-index:99998; background:#ffffff; overflow:auto; pointer-events:none;';
+    const content = document.createElement('div');
+    content.setAttribute('dir', 'rtl');
+    content.style.cssText = `width:${widthPx}px; background:#ffffff; color:#0f172a; margin:0; padding:8px; box-sizing:border-box;`;
+    content.innerHTML = innerHtml;
+    stage.appendChild(content);
+
+    const mask = document.createElement('div');
+    mask.style.cssText = 'position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.55); display:flex; align-items:center; justify-content:center; font-family:Cairo,Tahoma,sans-serif;';
+    mask.innerHTML = '<div style="background:#fff;color:#0f172a;padding:16px 24px;border-radius:16px;font-weight:800;font-size:14px;box-shadow:0 20px 40px rgba(0,0,0,0.3);">جاري تجهيز ملف PDF...</div>';
+
+    document.body.appendChild(stage);
+    document.body.appendChild(mask);
+
+    const cleanup = () => {
+      try { stage.remove(); } catch (_) {}
+      try { mask.remove(); } catch (_) {}
+    };
+
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        window.html2pdf()
+          .set({
+            margin: marginMm,
+            filename: safeName,
+            image: { type: 'jpeg', quality: 0.96 },
+            html2canvas: {
+              scale: 2,
+              useCORS: true,
+              backgroundColor: '#ffffff',
+              scrollX: 0,
+              scrollY: 0,
+              windowWidth: widthPx + 24
+            },
+            jsPDF: { unit: 'mm', format: format, orientation: 'portrait' },
+            pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+          })
+          .from(content)
+          .save()
+          .then(() => {
+            cleanup();
+            showToast(`تم حفظ ملف PDF (${format.toUpperCase()}): ${safeName}`, 'success');
+          })
+          .catch(() => {
+            cleanup();
+            showToast('تعذر الحفظ المباشر — جاري فتح نافذة الطباعة لحفظه كـ PDF', 'warning');
+            if (fallbackFullDoc) printViaIframe(fallbackFullDoc);
+          });
+      }, 150);
+    });
   }
 
   function printCleanStatement(c) {
@@ -3149,24 +3337,33 @@
       `;
     }
 
+    const isPaperSize = receiptSize === 'a4' || receiptSize === 'a5';
+    const printLabel = receiptSize === 'a4' ? 'A4' : receiptSize === 'a5' ? 'A5' : `${receiptSize} مم`;
+    const pdfTargetFormat = receiptSize === 'a4' ? 'a4' : 'a5';
+    const previewHtml = isPaperSize
+      ? `<div id="print-area" class="w-full ${receiptSize === 'a5' ? 'max-w-[540px]' : 'max-w-[760px]'} bg-white border border-slate-300 shadow-sm rounded-xl overflow-hidden text-slate-900">${buildA4A5InvoiceBodyHtml(invoice, receiptSize)}</div>`
+      : `<div id="print-area" class="${widthClass} bg-white border border-slate-300 shadow-sm p-3 text-slate-900 font-mono">${innerReceipt}</div>`;
+
     const receiptHtml = `
       <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-100 p-2 rounded-xl no-print">
-          <div class="inline-flex gap-1">
+          <div class="inline-flex flex-wrap gap-1">
             <button id="btn-size-58" class="px-2.5 py-1 rounded-lg text-xs font-bold ${receiptSize === '58' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'}">58 مم</button>
             <button id="btn-size-80" class="px-2.5 py-1 rounded-lg text-xs font-bold ${receiptSize === '80' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700'}">80 مم</button>
+            <button id="btn-size-a5" class="px-2.5 py-1 rounded-lg text-xs font-bold ${receiptSize === 'a5' ? 'bg-blue-700 text-white shadow-sm' : 'bg-white text-blue-700 border border-blue-200'}">A5</button>
+            <button id="btn-size-a4" class="px-2.5 py-1 rounded-lg text-xs font-bold ${receiptSize === 'a4' ? 'bg-blue-700 text-white shadow-sm' : 'bg-white text-blue-700 border border-blue-200'}">A4</button>
           </div>
-          <div class="inline-flex gap-1">
-            ${Object.entries(RECEIPT_TEMPLATES).map(([k, lbl]) => `
-              <button data-rec-tpl="${k}" class="px-2 py-1 rounded-lg text-[11px] font-bold ${tpl === k ? 'btn-accent' : 'bg-white text-slate-700'}">${lbl.split(' ')[0]}</button>
-            `).join('')}
-          </div>
+          ${!isPaperSize ? `
+            <div class="inline-flex gap-1">
+              ${Object.entries(RECEIPT_TEMPLATES).map(([k, lbl]) => `
+                <button data-rec-tpl="${k}" class="px-2 py-1 rounded-lg text-[11px] font-bold ${tpl === k ? 'btn-accent' : 'bg-white text-slate-700'}">${lbl.split(' ')[0]}</button>
+              `).join('')}
+            </div>
+          ` : `<span class="text-[11px] font-bold text-blue-700 px-2">تصميم فاتورة تجارية مقاس ${printLabel}</span>`}
         </div>
 
         <div class="flex justify-center bg-slate-100/70 p-3 rounded-xl overflow-x-auto">
-          <div id="print-area" class="${widthClass} bg-white border border-slate-300 shadow-sm p-3 text-slate-900 font-mono">
-            ${innerReceipt}
-          </div>
+          ${previewHtml}
         </div>
       </div>
     `;
@@ -3179,17 +3376,19 @@
         <i data-lucide="copy" class="w-4 h-4"></i> نسخ النص
       </button>
       <button id="btn-receipt-pdf" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5">
-        <i data-lucide="file-down" class="w-4 h-4"></i> حفظ PDF
+        <i data-lucide="file-down" class="w-4 h-4"></i> حفظ PDF (${pdfTargetFormat.toUpperCase()})
       </button>
       <button id="btn-receipt-print" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5">
-        <i data-lucide="printer" class="w-4 h-4"></i> طباعة (${receiptSize} مم)
+        <i data-lucide="printer" class="w-4 h-4"></i> طباعة (${printLabel})
       </button>
     `;
 
-    openModal(`فاتورة مبيعات #${invoice.id}`, receiptHtml, footerHtml, 'max-w-md');
+    openModal(`فاتورة مبيعات #${invoice.id}`, receiptHtml, footerHtml, receiptSize === 'a4' ? 'max-w-3xl' : receiptSize === 'a5' ? 'max-w-xl' : 'max-w-md');
 
     document.getElementById('btn-size-58').addEventListener('click', () => openReceiptModal(invoice, '58', tpl));
     document.getElementById('btn-size-80').addEventListener('click', () => openReceiptModal(invoice, '80', tpl));
+    document.getElementById('btn-size-a5').addEventListener('click', () => openReceiptModal(invoice, 'a5', tpl));
+    document.getElementById('btn-size-a4').addEventListener('click', () => openReceiptModal(invoice, 'a4', tpl));
     document.querySelectorAll('[data-rec-tpl]').forEach((b) => {
       b.addEventListener('click', () => {
         const picked = b.getAttribute('data-rec-tpl');
@@ -3200,12 +3399,13 @@
     });
     document.getElementById('btn-receipt-print').addEventListener('click', () => printCleanReceipt(invoice, receiptSize, tpl));
     document.getElementById('btn-receipt-pdf').addEventListener('click', () => {
-      const area = document.getElementById('print-area');
-      const recInner = area ? area.outerHTML : innerReceipt;
+      const fmtSize = receiptSize === 'a4' ? 'a4' : 'a5';
+      const wPx = fmtSize === 'a4' ? 740 : 520;
       exportHtmlToPdf(
-        `<div dir="rtl" style="font-family: Tahoma, 'Segoe UI', Arial, sans-serif; color:#0f172a; max-width: 340px; margin: 0 auto;">${recInner}</div>`,
-        `فاتورة_${invoice.id}_${invoice.customerName}.pdf`,
-        { widthPx: 380, margin: 6, format: 'a5' }
+        buildA4A5InvoiceBodyHtml(invoice, fmtSize),
+        `فاتورة_${invoice.id}_${invoice.customerName}_${fmtSize.toUpperCase()}.pdf`,
+        { widthPx: wPx, margin: fmtSize === 'a4' ? 8 : 6, format: fmtSize },
+        buildA4A5InvoiceFullDoc(invoice, fmtSize)
       );
     });
     document.getElementById('btn-receipt-copy').addEventListener('click', () => copyToClipboard(waText));
