@@ -3042,21 +3042,89 @@
     return state.sales.find((s) => s.id === m[1]) || null;
   }
 
-  function buildStatementBodyHtml(c) {
+  function getCustomerPeriodSummary(c, dateFrom, dateTo) {
+    const from = (dateFrom || '').trim();
+    const to = (dateTo || '').trim();
+    const inRange = (d) => {
+      const ds = String(d || '').slice(0, 10);
+      if (from && ds < from) return false;
+      if (to && ds > to) return false;
+      return true;
+    };
+    const filteredLedger = (c.ledger || []).filter((r) => inRange(r.date));
+    const filteredSales = (state.sales || []).filter((s) => {
+      const sameCust = s.customerId === c.id || (!s.customerId && s.customerName === c.name);
+      return sameCust && inRange(s.date);
+    });
+    const periodSalesTotal = filteredSales.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+    const periodDebit = filteredLedger.reduce((sum, r) => sum + (Number(r.debit) || 0), 0);
+    const periodCredit = filteredLedger.reduce((sum, r) => sum + (Number(r.credit) || 0), 0);
+    const itemMap = {};
+    filteredSales.forEach((s) => {
+      (s.items || []).forEach((it) => {
+        const key = String(it.name || 'صنف').trim();
+        if (!itemMap[key]) itemMap[key] = { name: key, qty: 0, total: 0 };
+        itemMap[key].qty += Number(it.qty) || 0;
+        itemMap[key].total += Number(it.total) || 0;
+      });
+    });
+    const topItems = Object.values(itemMap).sort((a, b) => b.total - a.total).slice(0, 5);
+    const isFiltered = !!(from || to);
+    const periodLabel = isFiltered
+      ? `${from ? `من ${from}` : 'من البداية'} ${to ? `إلى ${to}` : `إلى ${todayStr()}`}`
+      : 'كل الفترات (منذ البداية)';
+    return {
+      from, to, isFiltered, periodLabel,
+      filteredLedger, filteredSales,
+      invoiceCount: filteredSales.length,
+      periodSalesTotal, periodDebit, periodCredit,
+      periodNet: periodDebit - periodCredit,
+      topItems
+    };
+  }
+
+  function buildStatementBodyHtml(c, dateFrom, dateTo) {
+    const sum = getCustomerPeriodSummary(c, dateFrom, dateTo);
     return `
-      <div dir="rtl" style="font-family: Tahoma, 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 12px; line-height: 1.5; background: #fff;">
+      <div dir="rtl" style="font-family: 'Cairo', Tahoma, 'Segoe UI', Arial, sans-serif; color: #0f172a; font-size: 12px; line-height: 1.5; background: #fff;">
         <div style="text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px;">
           ${state.settings.logo ? `<img src="${state.settings.logo}" style="height: 44px; margin: 0 auto 6px; object-fit: contain;" />` : ''}
           <h2 style="margin: 0 0 3px; font-size: 17px; font-weight: 800;">${esc(state.settings.shopName)}</h2>
           <div style="font-size: 11px; color: #475569;">${esc(state.settings.address || '')}${state.settings.phone ? ` — ت: ${esc(state.settings.phone)}` : ''}</div>
-          <div style="font-size: 12px; font-weight: 700; color: #059669; margin-top: 4px;">كشف حساب عميل تفصيلي — ${todayStr()}</div>
+          <div style="font-size: 12px; font-weight: 700; color: #059669; margin-top: 4px;">كشف حساب وملخص مبيعات العميل — ${esc(sum.periodLabel)}</div>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; margin-bottom: 14px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; margin-bottom: 10px;">
           <div>العميل: <strong>${esc(c.name)}</strong></div>
           <div>الهاتف: <strong dir="ltr">${esc(c.phone || '—')}</strong></div>
-          <div>إجمالي التعاملات: <strong>${fmt(c.totalPurchases)}</strong></div>
-          <div>المديونية المتبقية: <strong style="color: ${c.debt > 0 ? '#e11d48' : '#059669'}; font-size: 13px;">${fmt(c.debt)}</strong></div>
+          <div>إجمالي التعاملات الكلي: <strong>${fmt(c.totalPurchases)}</strong></div>
+          <div>المديونية المتبقية الآن: <strong style="color: ${c.debt > 0 ? '#e11d48' : '#059669'}; font-size: 13px;">${fmt(c.debt)}</strong></div>
         </div>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px;">
+          <div style="padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f0f9ff; text-align: center;">
+            <div style="font-size: 10px; color: #475569;">عدد فواتير الفترة</div>
+            <div style="font-size: 14px; font-weight: 800; color: #0369a1;">${sum.invoiceCount}</div>
+          </div>
+          <div style="padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #ecfdf5; text-align: center;">
+            <div style="font-size: 10px; color: #475569;">مبيعات الفترة</div>
+            <div style="font-size: 13px; font-weight: 800; color: #047857;">${fmt(sum.periodSalesTotal)}</div>
+          </div>
+          <div style="padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; text-align: center;">
+            <div style="font-size: 10px; color: #475569;">المدفوع / المسدد</div>
+            <div style="font-size: 13px; font-weight: 800; color: #0f172a;">${fmt(sum.periodCredit)}</div>
+          </div>
+          <div style="padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff1f2; text-align: center;">
+            <div style="font-size: 10px; color: #475569;">صافي الفترة (آجل)</div>
+            <div style="font-size: 13px; font-weight: 800; color: ${sum.periodNet > 0 ? '#be123c' : '#047857'};">${fmt(sum.periodNet)}</div>
+          </div>
+        </div>
+        ${sum.topItems.length ? `
+          <div style="padding: 8px 10px; border: 1px dashed #cbd5e1; border-radius: 8px; background: #fafafa; margin-bottom: 12px; font-size: 11px;">
+            <strong style="color: #0f172a;">أكثر الأصناف سحباً في الفترة:</strong>
+            <div style="margin-top: 4px; display: flex; flex-wrap: wrap; gap: 6px;">
+              ${sum.topItems.map((it) => `<span style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px 7px;">${esc(it.name)} (×${fmtNum(it.qty)} = <strong>${fmt(it.total)}</strong>)</span>`).join('')}
+            </div>
+          </div>
+        ` : ''}
         <table style="width: 100%; border-collapse: collapse; font-size: 11.5px;">
           <thead>
             <tr style="background: #f1f5f9;">
@@ -3068,7 +3136,7 @@
             </tr>
           </thead>
           <tbody>
-            ${c.ledger.length === 0 ? '<tr><td colspan="5" style="border: 1px solid #cbd5e1; padding: 12px; text-align:center; color:#64748b;">لا توجد حركات مسجلة</td></tr>' : c.ledger.map((r) => {
+            ${sum.filteredLedger.length === 0 ? '<tr><td colspan="5" style="border: 1px solid #cbd5e1; padding: 12px; text-align:center; color:#64748b;">لا توجد حركات مسجلة في هذه الفترة</td></tr>' : sum.filteredLedger.map((r) => {
               const inv = getInvoiceForLedgerRow(r);
               const itemsBlock = inv && Array.isArray(inv.items) && inv.items.length ? `
                 <div style="margin-top: 5px; padding-top: 5px; border-top: 1px dashed #cbd5e1; font-size: 10.5px; color: #334155;">
@@ -3099,7 +3167,7 @@
     `;
   }
 
-  function buildStatementFullDoc(c) {
+  function buildStatementFullDoc(c, dateFrom, dateTo) {
     return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -3111,7 +3179,7 @@
   body { margin: 0; background: #fff; }
 </style>
 </head>
-<body>${buildStatementBodyHtml(c)}</body>
+<body>${buildStatementBodyHtml(c, dateFrom, dateTo)}</body>
 </html>`;
   }
 
@@ -3193,16 +3261,17 @@
     });
   }
 
-  function printCleanStatement(c) {
-    printViaIframe(buildStatementFullDoc(c));
+  function printCleanStatement(c, dateFrom, dateTo) {
+    printViaIframe(buildStatementFullDoc(c, dateFrom, dateTo));
   }
 
-  function exportStatementPdf(c) {
+  function exportStatementPdf(c, dateFrom, dateTo) {
+    const tag = (dateFrom || dateTo) ? `${dateFrom || 'بداية'}_إلى_${dateTo || todayStr()}` : todayStr();
     exportHtmlToPdf(
-      buildStatementBodyHtml(c),
-      `كشف_حساب_${c.name}_${todayStr()}.pdf`,
+      buildStatementBodyHtml(c, dateFrom, dateTo),
+      `كشف_حساب_${c.name}_${tag}.pdf`,
       { widthPx: 740, margin: 8, format: 'a4' },
-      buildStatementFullDoc(c)
+      buildStatementFullDoc(c, dateFrom, dateTo)
     );
   }
 
@@ -3954,10 +4023,11 @@
     });
   }
 
-  function openStatementModal(customerId) {
+  function openStatementModal(customerId, dateFrom, dateTo) {
     const c = state.customers.find((x) => x.id === customerId);
     if (!c) return;
-    const waLines = c.ledger.slice(-10).map((r) => {
+    const sum = getCustomerPeriodSummary(c, dateFrom, dateTo);
+    const waLines = sum.filteredLedger.slice(-12).map((r) => {
       const inv = getInvoiceForLedgerRow(r);
       const baseLine = `• ${r.date} | ${r.type} | عليه: ${fmtNum(r.debit)} | له: ${fmtNum(r.credit)} | الرصيد: ${fmtNum(r.balance)}`;
       if (inv && Array.isArray(inv.items) && inv.items.length) {
@@ -3968,68 +4038,145 @@
     });
     const waText = [
       `*${state.settings.shopName}*`,
-      `كشف حساب تفصيلي: ${c.name}`,
-      `التاريخ: ${todayStr()}`,
+      `ملخص وكشف حساب العميل: ${c.name}`,
+      `الفترة: ${sum.periodLabel}`,
+      `عدد الفواتير: ${sum.invoiceCount} | مبيعات الفترة: ${fmt(sum.periodSalesTotal)} | المسدد: ${fmt(sum.periodCredit)}`,
       '----------------',
-      ...waLines,
+      ...(waLines.length ? waLines : ['لا توجد حركات في هذه الفترة']),
       '----------------',
+      `إجمالي التعاملات الكلي: ${fmt(c.totalPurchases)}`,
       `المديونية الحالية: *${fmt(c.debt)}*`
     ].join('\n');
     const waUrl = buildWhatsAppUrl(c.phone, waText);
 
+    const today = todayStr();
+    const thisMonthStart = today.slice(0, 7) + '-01';
+    const dNow = new Date();
+    const prevM = new Date(dNow.getFullYear(), dNow.getMonth() - 1, 1);
+    const prevMEnd = new Date(dNow.getFullYear(), dNow.getMonth(), 0);
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const prevMonthStart = `${prevM.getFullYear()}-${pad2(prevM.getMonth() + 1)}-01`;
+    const prevMonthEnd = `${prevMEnd.getFullYear()}-${pad2(prevMEnd.getMonth() + 1)}-${pad2(prevMEnd.getDate())}`;
+    const d90 = new Date(dNow.getTime() - 90 * 86400000);
+    const last3MonthsStart = `${d90.getFullYear()}-${pad2(d90.getMonth() + 1)}-${pad2(d90.getDate())}`;
+
+    const isPreset = (f, t) => (sum.from === f && sum.to === t);
+
     const html = `
-      <div id="print-area" class="space-y-3">
-        <div class="text-center border-b border-slate-200 pb-3">
-          <div class="font-extrabold text-base text-slate-900">${esc(state.settings.shopName)}</div>
-          <div class="text-xs text-slate-500">كشف حساب عميل تفصيلي - ${todayStr()}</div>
+      <div class="space-y-3">
+        <!-- Period Filter Bar -->
+        <div class="p-3 rounded-xl bg-slate-100 border border-slate-200 space-y-2.5 no-print">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-bold text-slate-600 ml-1">فترة الملخص:</span>
+            <button type="button" data-stmt-preset="all" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isPreset('', '') ? 'btn-accent shadow-sm' : 'bg-white text-slate-700 hover:bg-slate-50'}">الكل</button>
+            <button type="button" data-stmt-preset="today" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isPreset(today, today) ? 'btn-accent shadow-sm' : 'bg-white text-slate-700 hover:bg-slate-50'}">اليوم</button>
+            <button type="button" data-stmt-preset="this_month" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isPreset(thisMonthStart, today) ? 'btn-accent shadow-sm' : 'bg-white text-slate-700 hover:bg-slate-50'}">هذا الشهر</button>
+            <button type="button" data-stmt-preset="prev_month" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isPreset(prevMonthStart, prevMonthEnd) ? 'btn-accent shadow-sm' : 'bg-white text-slate-700 hover:bg-slate-50'}">الشهر الماضي</button>
+            <button type="button" data-stmt-preset="last_3m" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isPreset(last3MonthsStart, today) ? 'btn-accent shadow-sm' : 'bg-white text-slate-700 hover:bg-slate-50'}">آخر 3 شهور</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-0.5">من تاريخ</label>
+              <input id="stmt-date-from" type="date" dir="ltr" value="${esc(sum.from)}" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-0.5">إلى تاريخ</label>
+              <input id="stmt-date-to" type="date" dir="ltr" value="${esc(sum.to)}" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono" />
+            </div>
+            <button type="button" id="btn-stmt-apply-range" class="py-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">عرض الفترة</button>
+          </div>
         </div>
-        <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl">
-          <div><span class="text-slate-500">العميل:</span> <strong>${esc(c.name)}</strong></div>
-          <div><span class="text-slate-500">الهاتف:</span> <strong dir="ltr">${esc(c.phone || '—')}</strong></div>
-          <div><span class="text-slate-500">إجمالي التعاملات:</span> <strong>${fmt(c.totalPurchases)}</strong></div>
-          <div><span class="text-slate-500">الرصيد المتبقي:</span> <strong class="text-rose-600">${fmt(c.debt)}</strong></div>
-        </div>
-        <div class="overflow-x-auto border border-slate-200 rounded-xl">
-          <table class="w-full text-xs text-right">
-            <thead class="bg-slate-100 text-slate-600">
-              <tr>
-                <th class="px-3 py-2">التاريخ</th>
-                <th class="px-3 py-2">البيان وتفاصيل البنود</th>
-                <th class="px-3 py-2">عليه (مدين)</th>
-                <th class="px-3 py-2">له (دائن)</th>
-                <th class="px-3 py-2">الرصيد</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              ${c.ledger.length === 0 ? '<tr><td colspan="5" class="p-4 text-center text-slate-400">لا توجد حركات مسجلة</td></tr>' : c.ledger.map((row) => {
-                const inv = getInvoiceForLedgerRow(row);
-                const detailHtml = inv && Array.isArray(inv.items) && inv.items.length ? `
-                  <div class="mt-1.5 pt-1.5 border-t border-dashed border-slate-200 space-y-0.5 text-[11px] text-slate-600">
-                    ${inv.items.map((it) => `
-                      <div class="flex items-center justify-between gap-2">
-                        <span>• ${esc(it.name)}${it.note ? ` <span class="text-slate-400">(${esc(it.note)})</span>` : ''} <span class="text-slate-400">[${fmtNum(it.qty)} × ${fmtNum(it.price)}]</span></span>
-                        <span class="font-bold text-slate-800 shrink-0">${fmtNum(it.total)}</span>
-                      </div>
-                    `).join('')}
-                    ${inv.discount > 0 ? `<div class="flex justify-between text-amber-700"><span>خصم</span><span class="font-bold">-${fmtNum(inv.discount)}</span></div>` : ''}
-                    ${inv.deliveryFee > 0 ? `<div class="flex justify-between text-sky-700"><span>توصيل / مندوب${inv.courierName ? ` (${esc(inv.courierName)})` : ''}</span><span class="font-bold">+${fmtNum(inv.deliveryFee)}</span></div>` : ''}
-                  </div>
-                ` : '';
-                return `
-                  <tr class="align-top">
-                    <td class="px-3 py-2 font-mono whitespace-nowrap">${esc(row.date)}</td>
-                    <td class="px-3 py-2">
-                      <div class="font-semibold text-slate-900">${esc(row.type)}</div>
-                      ${detailHtml}
-                    </td>
-                    <td class="px-3 py-2 text-rose-600 whitespace-nowrap">${row.debit ? fmtNum(row.debit) : '—'}</td>
-                    <td class="px-3 py-2 text-emerald-600 whitespace-nowrap">${row.credit ? fmtNum(row.credit) : '—'}</td>
-                    <td class="px-3 py-2 font-bold whitespace-nowrap">${fmtNum(row.balance)}</td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
+
+        <div id="print-area" class="space-y-3">
+          <div class="text-center border-b border-slate-200 pb-2.5">
+            <div class="font-extrabold text-base text-slate-900">${esc(state.settings.shopName)}</div>
+            <div class="text-xs text-emerald-700 font-bold">ملخص مبيعات وكشف حساب العميل — ${esc(sum.periodLabel)}</div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div><span class="text-slate-500">العميل:</span> <strong>${esc(c.name)}</strong></div>
+            <div><span class="text-slate-500">الهاتف:</span> <strong dir="ltr">${esc(c.phone || '—')}</strong></div>
+            <div><span class="text-slate-500">إجمالي التعاملات الكلي:</span> <strong>${fmt(c.totalPurchases)}</strong></div>
+            <div><span class="text-slate-500">الرصيد المتبقي الآن:</span> <strong class="${c.debt > 0 ? 'text-rose-600' : 'text-emerald-600'}">${fmt(c.debt)}</strong></div>
+          </div>
+
+          <!-- Period Summary KPI Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+              <div class="text-[10px] font-bold text-sky-700">فواتير الفترة</div>
+              <div class="text-base font-black text-sky-900">${sum.invoiceCount}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div class="text-[10px] font-bold text-emerald-700">مبيعات الفترة</div>
+              <div class="text-sm font-black text-emerald-900">${fmt(sum.periodSalesTotal)}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-[10px] font-bold text-slate-600">المسدد في الفترة</div>
+              <div class="text-sm font-black text-slate-900">${fmt(sum.periodCredit)}</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+              <div class="text-[10px] font-bold text-rose-700">صافي الفترة</div>
+              <div class="text-sm font-black ${sum.periodNet > 0 ? 'text-rose-700' : 'text-emerald-700'}">${fmt(sum.periodNet)}</div>
+            </div>
+          </div>
+
+          ${sum.topItems.length ? `
+            <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-1.5">
+              <div class="font-bold text-amber-900 text-[11px]">أكثر الأصناف سحباً في هذه الفترة:</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${sum.topItems.map((it) => `
+                  <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-semibold text-slate-800">
+                    <span>${esc(it.name)}</span>
+                    <span class="text-slate-400">×${fmtNum(it.qty)}</span>
+                    <strong class="text-emerald-700">${fmt(it.total)}</strong>
+                  </span>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-xs text-right">
+              <thead class="bg-slate-100 text-slate-600">
+                <tr>
+                  <th class="px-3 py-2">التاريخ</th>
+                  <th class="px-3 py-2">البيان وتفاصيل البنود</th>
+                  <th class="px-3 py-2">عليه (مدين)</th>
+                  <th class="px-3 py-2">له (دائن)</th>
+                  <th class="px-3 py-2">الرصيد</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${sum.filteredLedger.length === 0 ? '<tr><td colspan="5" class="p-4 text-center text-slate-400">لا توجد حركات مسجلة في هذه الفترة</td></tr>' : sum.filteredLedger.map((row) => {
+                  const inv = getInvoiceForLedgerRow(row);
+                  const detailHtml = inv && Array.isArray(inv.items) && inv.items.length ? `
+                    <div class="mt-1.5 pt-1.5 border-t border-dashed border-slate-200 space-y-0.5 text-[11px] text-slate-600">
+                      ${inv.items.map((it) => `
+                        <div class="flex items-center justify-between gap-2">
+                          <span>• ${esc(it.name)}${it.note ? ` <span class="text-slate-400">(${esc(it.note)})</span>` : ''} <span class="text-slate-400">[${fmtNum(it.qty)} × ${fmtNum(it.price)}]</span></span>
+                          <span class="font-bold text-slate-800 shrink-0">${fmtNum(it.total)}</span>
+                        </div>
+                      `).join('')}
+                      ${inv.discount > 0 ? `<div class="flex justify-between text-amber-700"><span>خصم</span><span class="font-bold">-${fmtNum(inv.discount)}</span></div>` : ''}
+                      ${inv.deliveryFee > 0 ? `<div class="flex justify-between text-sky-700"><span>توصيل / مندوب${inv.courierName ? ` (${esc(inv.courierName)})` : ''}</span><span class="font-bold">+${fmtNum(inv.deliveryFee)}</span></div>` : ''}
+                    </div>
+                  ` : '';
+                  return `
+                    <tr class="align-top">
+                      <td class="px-3 py-2 font-mono whitespace-nowrap">${esc(row.date)}</td>
+                      <td class="px-3 py-2">
+                        <div class="font-semibold text-slate-900">${esc(row.type)}</div>
+                        ${detailHtml}
+                      </td>
+                      <td class="px-3 py-2 text-rose-600 whitespace-nowrap">${row.debit ? fmtNum(row.debit) : '—'}</td>
+                      <td class="px-3 py-2 text-emerald-600 whitespace-nowrap">${row.credit ? fmtNum(row.credit) : '—'}</td>
+                      <td class="px-3 py-2 font-bold whitespace-nowrap">${fmtNum(row.balance)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     `;
@@ -4047,9 +4194,25 @@
         <i data-lucide="printer" class="w-4 h-4"></i> طباعة
       </button>
     `;
-    openModal(`كشف حساب تفصيلي: ${c.name}`, html, footer, 'max-w-2xl');
-    document.getElementById('btn-stmt-print').addEventListener('click', () => printCleanStatement(c));
-    document.getElementById('btn-stmt-pdf').addEventListener('click', () => exportStatementPdf(c));
+    openModal(`ملخص وكشف حساب: ${c.name}`, html, footer, 'max-w-3xl');
+
+    document.querySelectorAll('[data-stmt-preset]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const p = b.getAttribute('data-stmt-preset');
+        if (p === 'all') openStatementModal(customerId, '', '');
+        else if (p === 'today') openStatementModal(customerId, today, today);
+        else if (p === 'this_month') openStatementModal(customerId, thisMonthStart, today);
+        else if (p === 'prev_month') openStatementModal(customerId, prevMonthStart, prevMonthEnd);
+        else if (p === 'last_3m') openStatementModal(customerId, last3MonthsStart, today);
+      });
+    });
+    document.getElementById('btn-stmt-apply-range').addEventListener('click', () => {
+      const f = document.getElementById('stmt-date-from').value;
+      const t = document.getElementById('stmt-date-to').value;
+      openStatementModal(customerId, f, t);
+    });
+    document.getElementById('btn-stmt-print').addEventListener('click', () => printCleanStatement(c, sum.from, sum.to));
+    document.getElementById('btn-stmt-pdf').addEventListener('click', () => exportStatementPdf(c, sum.from, sum.to));
     document.getElementById('btn-stmt-copy').addEventListener('click', () => copyToClipboard(waText));
   }
 
