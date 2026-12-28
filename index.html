@@ -3126,12 +3126,17 @@
     const format = (opts && opts.format) || 'a4';
     const marginMm = (opts && opts.margin != null) ? opts.margin : 8;
 
-    // Mount at viewport (0, 0) behind a clean loading mask so html2canvas NEVER captures a blank offscreen canvas
+    // Pin container strictly at (0, 0) in LTR coordinate space so RTL viewport offset NEVER clips html2canvas
+    const prevScrollX = window.scrollX || 0;
+    const prevScrollY = window.scrollY || 0;
     const stage = document.createElement('div');
-    stage.style.cssText = 'position:fixed; inset:0; z-index:99998; background:#ffffff; overflow:auto; pointer-events:none;';
+    stage.id = 'pdf-render-stage';
+    stage.setAttribute('dir', 'ltr');
+    stage.style.cssText = `position:fixed; top:0; left:0; width:${widthPx}px; min-height:200px; z-index:99998; background:#ffffff; color:#0f172a; margin:0; padding:0; box-sizing:border-box;`;
+
     const content = document.createElement('div');
     content.setAttribute('dir', 'rtl');
-    content.style.cssText = `width:${widthPx}px; background:#ffffff; color:#0f172a; margin:0; padding:8px; box-sizing:border-box;`;
+    content.style.cssText = `width:${widthPx}px; background:#ffffff; color:#0f172a; margin:0; padding:8px; box-sizing:border-box; font-family:'Cairo','Segoe UI',Tahoma,Arial,sans-serif;`;
     content.innerHTML = innerHtml;
     stage.appendChild(content);
 
@@ -3145,10 +3150,12 @@
     const cleanup = () => {
       try { stage.remove(); } catch (_) {}
       try { mask.remove(); } catch (_) {}
+      try { window.scrollTo(prevScrollX, prevScrollY); } catch (_) {}
     };
 
     requestAnimationFrame(() => {
       setTimeout(() => {
+        const contentHeight = Math.max(content.scrollHeight, content.offsetHeight, 400);
         window.html2pdf()
           .set({
             margin: marginMm,
@@ -3157,13 +3164,19 @@
             html2canvas: {
               scale: 2,
               useCORS: true,
+              allowTaint: true,
               backgroundColor: '#ffffff',
               scrollX: 0,
               scrollY: 0,
-              windowWidth: widthPx + 24
+              x: 0,
+              y: 0,
+              width: widthPx,
+              height: contentHeight,
+              windowWidth: widthPx,
+              windowHeight: contentHeight
             },
             jsPDF: { unit: 'mm', format: format, orientation: 'portrait' },
-            pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            pagebreak: { mode: ['css', 'legacy'] }
           })
           .from(content)
           .save()
@@ -3176,7 +3189,7 @@
             showToast('تعذر الحفظ المباشر — جاري فتح نافذة الطباعة لحفظه كـ PDF', 'warning');
             if (fallbackFullDoc) printViaIframe(fallbackFullDoc);
           });
-      }, 150);
+      }, 180);
     });
   }
 
