@@ -5604,32 +5604,115 @@
   function openEditInvoiceModal(invoiceId) {
     const inv = state.sales.find((s) => s.id === invoiceId);
     if (!inv) return;
+    const initPayMethod = inv.paymentMethod || 'cash';
+    const initPaid = initPayMethod === 'credit' ? (Number(inv.paid) || 0) : (Number(inv.total) || 0);
+    const initPartialMethod = inv.partialMethod || 'cash';
+
     openModal(
       `تعديل الفاتورة #${inv.id}`,
       `<form id="form-edit-inv" class="space-y-3">
-        <div class="p-3 rounded-xl bg-blue-50 text-blue-900 text-xs">
-          عند تعديل الخصم أو التوصيل أو أسعار البنود، يتم تلقائياً تسوية الفرق في الخزنة أو حساب مديونية العميل.
+        <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs leading-relaxed">
+          يمكنك تعديل <b>طريقة الدفع (من آجل لنقدي أو العكس)</b> أو العميل أو الأسعار والخصم — وسيتم تلقائياً تسوية الخزنة ومديونية وكشف حساب العميل.
         </div>
-        <div class="space-y-2 max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div>
+            <label class="block text-xs font-bold mb-1">طريقة الدفع</label>
+            <select id="einv-pay" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold">
+              <option value="cash" ${initPayMethod === 'cash' ? 'selected' : ''}>نقدي (كاش)</option>
+              <option value="instapay" ${initPayMethod === 'instapay' ? 'selected' : ''}>إنستاباي</option>
+              <option value="wallet" ${initPayMethod === 'wallet' ? 'selected' : ''}>محفظة إلكترونية</option>
+              <option value="card" ${initPayMethod === 'card' ? 'selected' : ''}>شبكة / فيزا</option>
+              <option value="credit" ${initPayMethod === 'credit' ? 'selected' : ''}>آجل / جزء نقدي</option>
+              ${initPayMethod === 'installment' ? '<option value="installment" selected>أقساط</option>' : ''}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">العميل</label>
+            <select id="einv-cust" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold">
+              <option value="">عميل نقدي سريع</option>
+              ${state.customers.map((c) => `<option value="${c.id}" ${inv.customerId === c.id ? 'selected' : ''}>${esc(c.name)}${c.phone ? ` (${esc(c.phone)})` : ''}</option>`).join('')}
+            </select>
+          </div>
+          <div id="einv-partial-wrap" class="sm:col-span-2 grid grid-cols-2 gap-2 pt-1 ${initPayMethod === 'credit' ? '' : 'hidden'}">
+            <div>
+              <label class="block text-[11px] font-bold text-amber-800 mb-1">المدفوع مقدماً (0 = آجل بالكامل)</label>
+              <input id="einv-paid" type="number" step="0.01" min="0" dir="ltr" value="${initPayMethod === 'credit' ? initPaid : 0}" class="w-full rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-amber-800 mb-1">وسيلة دفع المقدم</label>
+              <select id="einv-partial-method" class="w-full rounded-xl border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-bold">
+                <option value="cash" ${initPartialMethod === 'cash' ? 'selected' : ''}>نقدي (للخزنة)</option>
+                <option value="instapay" ${initPartialMethod === 'instapay' ? 'selected' : ''}>إنستاباي</option>
+                <option value="wallet" ${initPartialMethod === 'wallet' ? 'selected' : ''}>محفظة إلكترونية</option>
+                <option value="card" ${initPartialMethod === 'card' ? 'selected' : ''}>شبكة / فيزا</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2 max-h-44 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+          <div class="grid grid-cols-12 gap-2 text-[10px] font-bold text-slate-500 px-1">
+            <div class="col-span-6">الصنف</div>
+            <div class="col-span-3 text-center">الكمية</div>
+            <div class="col-span-3 text-center">السعر</div>
+          </div>
           ${inv.items.map((it, idx) => `
             <div class="grid grid-cols-12 gap-2 items-center text-xs">
               <div class="col-span-6 font-bold truncate">${esc(it.name)}</div>
-              <div class="col-span-3"><input data-einv-qty="${idx}" type="number" step="0.1" min="0.1" value="${it.qty}" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-center font-bold" /></div>
-              <div class="col-span-3"><input data-einv-price="${idx}" type="number" step="0.01" min="0" value="${it.price}" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-center font-bold" /></div>
+              <div class="col-span-3"><input data-einv-qty="${idx}" type="number" step="0.1" min="0.1" dir="ltr" value="${it.qty}" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-center font-bold" /></div>
+              <div class="col-span-3"><input data-einv-price="${idx}" type="number" step="0.01" min="0" dir="ltr" value="${it.price}" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-center font-bold" /></div>
             </div>
           `).join('')}
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div><label class="block text-xs font-bold mb-1">الخصم (${state.settings.currency})</label><input id="einv-disc" type="number" min="0" value="${inv.discount || 0}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold" /></div>
-          <div><label class="block text-xs font-bold mb-1">رسوم التوصيل</label><input id="einv-del" type="number" min="0" value="${inv.deliveryFee || 0}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold" /></div>
+          <div><label class="block text-xs font-bold mb-1">الخصم (${state.settings.currency})</label><input id="einv-disc" type="number" min="0" dir="ltr" value="${inv.discount || 0}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold" /></div>
+          <div><label class="block text-xs font-bold mb-1">رسوم التوصيل</label><input id="einv-del" type="number" min="0" dir="ltr" value="${inv.deliveryFee || 0}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold" /></div>
         </div>
-        <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">حفظ تعديلات الفاتورة وتسوية الحساب</button>
+        <button type="submit" class="w-full py-2.5 rounded-xl btn-accent font-bold text-sm">حفظ التعديلات وتسوية الخزنة والحساب</button>
       </form>`
     );
 
+    const paySel = document.getElementById('einv-pay');
+    const partialWrap = document.getElementById('einv-partial-wrap');
+    paySel.addEventListener('change', () => {
+      partialWrap.classList.toggle('hidden', paySel.value !== 'credit');
+    });
+
     document.getElementById('form-edit-inv').addEventListener('submit', (e) => {
       e.preventDefault();
-      const oldTotal = inv.total;
+      const newMethod = document.getElementById('einv-pay').value;
+      const newCustId = document.getElementById('einv-cust').value;
+      const newCust = newCustId ? state.customers.find((x) => x.id === newCustId) : null;
+
+      if ((newMethod === 'credit' || newMethod === 'installment') && !newCust) {
+        showToast('يجب اختيار عميل مسجّل عند تحويل الفاتورة إلى آجل', 'warning');
+        return;
+      }
+
+      const oldMethod = inv.paymentMethod || 'cash';
+      const oldPartialMethod = inv.partialMethod || 'cash';
+      const oldTotal = Number(inv.total) || 0;
+      const oldPaid = (oldMethod === 'credit' || oldMethod === 'installment')
+        ? Math.max(0, Math.min(oldTotal, Number(inv.paid) || 0))
+        : oldTotal;
+      const oldCustId = inv.customerId || '';
+      const oldCust = oldCustId ? state.customers.find((x) => x.id === oldCustId) : null;
+
+      const calcCashIn = (m, tot, pd, pm) => {
+        if (m === 'cash') return tot;
+        if (m === 'credit' && (pm || 'cash') === 'cash') return Math.max(0, Math.min(tot, pd));
+        return 0;
+      };
+      const calcDebtIn = (m, tot, pd) => {
+        if (m === 'credit') return Math.max(0, Math.round((tot - Math.max(0, Math.min(tot, pd))) * 100) / 100);
+        if (m === 'installment') return tot;
+        return 0;
+      };
+
+      const oldCashIn = calcCashIn(oldMethod, oldTotal, oldPaid, oldPartialMethod);
+      const oldDebtIn = calcDebtIn(oldMethod, oldTotal, oldPaid);
+
       let newSub = 0;
       inv.items.forEach((it, idx) => {
         const newQty = Math.max(0.1, Number(document.querySelector(`[data-einv-qty="${idx}"]`).value) || it.qty);
@@ -5642,28 +5725,83 @@
       inv.subtotal = Math.round(newSub * 100) / 100;
       inv.discount = Math.max(0, Number(document.getElementById('einv-disc').value) || 0);
       inv.deliveryFee = Math.max(0, Number(document.getElementById('einv-del').value) || 0);
-      inv.total = Math.max(0, Math.round((inv.subtotal - inv.discount + inv.deliveryFee) * 100) / 100);
+      const newTotal = Math.max(0, Math.round((inv.subtotal - inv.discount + inv.deliveryFee) * 100) / 100);
 
-      const diff = Math.round((inv.total - oldTotal) * 100) / 100;
-      if (diff !== 0) {
-        if (inv.paymentMethod === 'cash') {
-          state.treasuryBalance = Math.round((state.treasuryBalance + diff) * 100) / 100;
-          state.treasuryLogs.unshift({
-            id: uid('TR'), date: todayStr(), time: nowTimeStr(), type: diff > 0 ? 'in' : 'out',
-            category: 'تسوية تعديل فاتورة', note: `تعديل فاتورة #${inv.id}`, amount: Math.abs(diff)
-          });
-        } else if ((inv.paymentMethod === 'credit' || inv.paymentMethod === 'installment') && inv.customerId) {
-          const c = state.customers.find((x) => x.id === inv.customerId);
-          if (c) {
-            c.debt = Math.max(0, Math.round((c.debt + diff) * 100) / 100);
-            c.ledger.push({ date: todayStr(), type: `تسوية تعديل فاتورة #${inv.id}`, debit: diff > 0 ? diff : 0, credit: diff < 0 ? Math.abs(diff) : 0, balance: c.debt });
+      const newPartialMethod = newMethod === 'credit' ? (document.getElementById('einv-partial-method').value || 'cash') : '';
+      const newPaid = newMethod === 'credit'
+        ? Math.max(0, Math.min(newTotal, Number(document.getElementById('einv-paid').value) || 0))
+        : (newMethod === 'installment' ? 0 : newTotal);
+      const newRem = Math.max(0, Math.round((newTotal - newPaid) * 100) / 100);
+
+      const newCashIn = calcCashIn(newMethod, newTotal, newPaid, newPartialMethod);
+      const newDebtIn = calcDebtIn(newMethod, newTotal, newPaid);
+
+      // 1. Settle cash treasury difference
+      const cashDelta = Math.round((newCashIn - oldCashIn) * 100) / 100;
+      if (cashDelta !== 0) {
+        state.treasuryBalance = Math.round((state.treasuryBalance + cashDelta) * 100) / 100;
+        state.treasuryLogs.unshift({
+          id: uid('TR'), date: todayStr(), time: nowTimeStr(),
+          type: cashDelta > 0 ? 'in' : 'out',
+          category: newMethod !== oldMethod ? `تحويل دفع فاتورة (${PAY_LABELS[oldMethod] || oldMethod} ← ${PAY_LABELS[newMethod] || newMethod})` : 'تسوية تعديل فاتورة',
+          note: `فاتورة #${inv.id} - ${newCust ? newCust.name : inv.customerName}`,
+          amount: Math.abs(cashDelta)
+        });
+      }
+
+      // 2. Settle customer debt & ledger
+      if (oldCust && (!newCust || oldCust.id !== newCust.id)) {
+        if (oldDebtIn > 0) {
+          oldCust.debt = Math.max(0, Math.round((oldCust.debt - oldDebtIn) * 100) / 100);
+          oldCust.ledger.push({ date: todayStr(), type: `نقل/تعديل فاتورة #${inv.id}`, debit: 0, credit: oldDebtIn, balance: oldCust.debt });
+        }
+        oldCust.totalPurchases = Math.max(0, Math.round((oldCust.totalPurchases - oldTotal) * 100) / 100);
+        if (newCust) {
+          newCust.totalPurchases = Math.round((newCust.totalPurchases + newTotal) * 100) / 100;
+          if (newDebtIn > 0) {
+            newCust.debt = Math.round((newCust.debt + newDebtIn) * 100) / 100;
+            newCust.ledger.push({ date: todayStr(), type: `تحويل فاتورة #${inv.id} إلى ${PAY_LABELS[newMethod] || newMethod}`, debit: newDebtIn, credit: 0, balance: newCust.debt });
+          } else {
+            newCust.ledger.push({ date: todayStr(), type: `فاتورة ${PAY_LABELS[newMethod] || newMethod} #${inv.id}`, debit: newTotal, credit: newTotal, balance: newCust.debt });
           }
         }
+      } else if (newCust) {
+        const totalDelta = Math.round((newTotal - oldTotal) * 100) / 100;
+        if (totalDelta !== 0) {
+          newCust.totalPurchases = Math.max(0, Math.round((newCust.totalPurchases + totalDelta) * 100) / 100);
+        }
+        const debtDelta = Math.round((newDebtIn - oldDebtIn) * 100) / 100;
+        if (debtDelta !== 0 || newMethod !== oldMethod) {
+          newCust.debt = Math.max(0, Math.round((newCust.debt + debtDelta) * 100) / 100);
+          const lbl = newMethod !== oldMethod
+            ? `تحويل دفع فاتورة #${inv.id} (${PAY_LABELS[oldMethod] || oldMethod} ← ${PAY_LABELS[newMethod] || newMethod})`
+            : `تسوية تعديل فاتورة #${inv.id}`;
+          newCust.ledger.push({
+            date: todayStr(),
+            type: lbl,
+            debit: debtDelta > 0 ? debtDelta : 0,
+            credit: debtDelta < 0 ? Math.abs(debtDelta) : 0,
+            balance: newCust.debt
+          });
+        }
       }
+
+      // 3. Persist updated invoice fields
+      inv.total = newTotal;
+      inv.paymentMethod = newMethod;
+      inv.partialMethod = newPartialMethod;
+      inv.paid = newPaid;
+      inv.remaining = newRem;
+      inv.customerId = newCust ? newCust.id : '';
+      inv.customerName = newCust ? newCust.name : 'عميل نقدي';
+      inv.customerPhone = newCust ? (newCust.phone || '') : '';
+      if (newCust) inv.newTotalDebt = newCust.debt;
+
       saveState();
       closeModal();
       renderAll();
-      showToast(`تم تعديل الفاتورة #${inv.id} وتسوية الفرق (${fmt(diff)})`, 'success');
+      const payChangedMsg = newMethod !== oldMethod ? ` (${PAY_LABELS[oldMethod] || oldMethod} ← ${PAY_LABELS[newMethod] || newMethod})` : '';
+      showToast(`تم تعديل الفاتورة #${inv.id}${payChangedMsg} وتسوية الحساب بنجاح`, 'success');
     });
   }
 
