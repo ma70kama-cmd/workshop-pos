@@ -2014,15 +2014,21 @@
               </div>
             ` : ''}
 
-            <div class="flex items-center justify-between pt-1">
+            <div class="flex items-center justify-between gap-2 pt-1 flex-wrap">
               <div>
                 <div class="text-xs text-slate-500">الإجمالي النهائي</div>
                 <div class="text-2xl font-extrabold text-slate-900">${fmt(grandTotal)}</div>
               </div>
-              <button id="btn-complete-sale" ${posState.cart.length === 0 ? 'disabled' : ''} class="px-5 py-3 rounded-xl btn-accent disabled:opacity-40 disabled:cursor-not-allowed font-bold text-sm shadow-md flex items-center gap-2 transition">
-                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-                <span>إتمام وطباعة الفاتورة</span>
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-draft-sale" type="button" ${posState.cart.length === 0 ? 'disabled' : ''} title="معاينة مسودة الفاتورة للطباعة أو حفظ PDF بدون تسجيلها في الحسابات" class="px-3.5 py-3 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm shadow-sm flex items-center gap-1.5 transition">
+                  <i data-lucide="file-text" class="w-4 h-4 text-amber-300"></i>
+                  <span>مسودة</span>
+                </button>
+                <button id="btn-complete-sale" ${posState.cart.length === 0 ? 'disabled' : ''} class="px-4 sm:px-5 py-3 rounded-xl btn-accent disabled:opacity-40 disabled:cursor-not-allowed font-bold text-xs sm:text-sm shadow-md flex items-center gap-2 transition">
+                  <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                  <span>إتمام وطباعة الفاتورة</span>
+                </button>
+              </div>
             </div>
 
             <!-- Hold / Cancel Invoice + Save Quote / Job Order -->
@@ -2526,6 +2532,10 @@
       });
     }
 
+    const draftBtn = document.getElementById('btn-draft-sale');
+    if (draftBtn) {
+      draftBtn.addEventListener('click', () => openDraftInvoicePreview(grandTotal, subtotal, discount, deliveryFee));
+    }
     const completeBtn = document.getElementById('btn-complete-sale');
     if (completeBtn) {
       completeBtn.addEventListener('click', () => completeSale(grandTotal, subtotal, discount, deliveryFee));
@@ -2554,6 +2564,51 @@
     if (quoteBtn) quoteBtn.addEventListener('click', () => saveCartAsQuote(grandTotal, subtotal, discount));
     const jobBtn = document.getElementById('btn-save-job');
     if (jobBtn) jobBtn.addEventListener('click', () => openNewJobFromCartModal(grandTotal));
+  }
+
+  function openDraftInvoicePreview(grandTotal, subtotal, discount, deliveryFee) {
+    if (posState.cart.length === 0) return;
+    const customer = state.customers.find((c) => c.id === posState.customerId);
+    const selectedCourierObj = posState.isDelivery ? (state.couriers.find((c) => c.id === posState.courierId) || state.couriers[0]) : null;
+    const paidNow = posState.paymentMethod === 'credit'
+      ? Math.max(0, Math.min(grandTotal, Number(posState.partialPaid) || 0))
+      : grandTotal;
+    const remNow = Math.max(0, grandTotal - paidNow);
+    const prevDebt = customer ? (Number(customer.debt) || 0) : 0;
+
+    const draftInvoice = {
+      id: 'مسودة',
+      isDraft: true,
+      date: todayStr(),
+      time: nowTimeStr(),
+      customerId: customer ? customer.id : '',
+      customerName: customer ? customer.name : 'عميل نقدي',
+      customerPhone: customer ? (customer.phone || '') : '',
+      paymentMethod: posState.paymentMethod,
+      partialMethod: posState.partialMethod || 'cash',
+      items: posState.cart.map((c) => ({
+        productId: c.productId,
+        name: c.name,
+        note: c.note || '',
+        qty: c.qty,
+        price: c.price,
+        cost: c.cost || 0,
+        total: c.qty * c.price,
+        tier: c.tier
+      })),
+      subtotal,
+      discount,
+      deliveryFee: posState.isDelivery ? deliveryFee : 0,
+      isDelivery: !!posState.isDelivery,
+      courierName: selectedCourierObj ? selectedCourierObj.name : '',
+      deliveryAddress: posState.isDelivery ? (posState.deliveryAddress || '').trim() : '',
+      total: grandTotal,
+      paid: paidNow,
+      remaining: remNow,
+      previousDebt: prevDebt,
+      newTotalDebt: prevDebt + remNow
+    };
+    openReceiptModal(draftInvoice);
   }
 
   function completeSale(grandTotal, subtotal, discount, deliveryFee) {
@@ -2815,7 +2870,7 @@
             </div>
           </div>
           <div style="background:#0f172a;color:#ffffff;padding:${isA5 ? '8px 12px' : '10px 16px'};border-radius:10px;text-align:center;min-width:${isA5 ? '125px' : '155px'};-webkit-print-color-adjust:exact;print-color-adjust:exact;">
-            <div style="font-size:${isA5 ? '12px' : '14px'};font-weight:800;color:#34d399;">فاتورة مبيعات</div>
+            <div style="font-size:${isA5 ? '12px' : '14px'};font-weight:800;color:${invoice.isDraft ? '#fbbf24' : '#34d399'};">${invoice.isDraft ? 'مسودة فاتورة (غير مسجلة)' : 'فاتورة مبيعات'}</div>
             <div style="font-size:${isA5 ? '12px' : '14px'};font-weight:900;margin-top:2px;font-family:monospace;" dir="ltr">${esc(invoice.id)}</div>
             <div style="font-size:${isA5 ? '9.5px' : '10.5px'};color:#cbd5e1;margin-top:2px;" dir="ltr">${esc(invoice.date)} • ${esc(invoice.time)}</div>
           </div>
@@ -3298,7 +3353,7 @@
 
     const waText = [
       `*${state.settings.shopName}*`,
-      `فاتورة رقم: ${invoice.id}`,
+      invoice.isDraft ? `مسودة فاتورة (عرض مبدئي — غير مسجلة)` : `فاتورة رقم: ${invoice.id}`,
       `التاريخ: ${invoice.date} ${invoice.time}`,
       `العميل: ${invoice.customerName}`,
       custPhone ? `تليفون العميل: ${custPhone}` : '',
@@ -3451,6 +3506,7 @@
     `;
 
     const footerHtml = `
+      ${invoice.isDraft ? `<button id="btn-draft-confirm-sale" type="button" class="px-4 py-2 rounded-xl btn-accent text-xs font-extrabold shadow-sm flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i> إتمام وتسجيل الفاتورة</button>` : ''}
       <a id="btn-receipt-wa" href="${waUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
         <i data-lucide="message-circle" class="w-4 h-4"></i> فتح واتساب
       </a>
@@ -3465,7 +3521,7 @@
       </button>
     `;
 
-    openModal(`فاتورة مبيعات #${invoice.id}`, receiptHtml, footerHtml, receiptSize === 'a4' ? 'max-w-3xl' : receiptSize === 'a5' ? 'max-w-xl' : 'max-w-md');
+    openModal(invoice.isDraft ? 'مسودة فاتورة (معاينة — غير مسجلة بالحسابات)' : `فاتورة مبيعات #${invoice.id}`, receiptHtml, footerHtml, receiptSize === 'a4' ? 'max-w-3xl' : receiptSize === 'a5' ? 'max-w-xl' : 'max-w-md');
 
     document.getElementById('btn-size-58').addEventListener('click', () => openReceiptModal(invoice, '58', tpl));
     document.getElementById('btn-size-80').addEventListener('click', () => openReceiptModal(invoice, '80', tpl));
@@ -3485,12 +3541,19 @@
       const wPx = fmtSize === 'a4' ? 740 : 520;
       exportHtmlToPdf(
         buildA4A5InvoiceBodyHtml(invoice, fmtSize),
-        `فاتورة_${invoice.id}_${invoice.customerName}_${fmtSize.toUpperCase()}.pdf`,
+        invoice.isDraft ? `مسودة_فاتورة_${invoice.customerName}_${todayStr()}_${fmtSize.toUpperCase()}.pdf` : `فاتورة_${invoice.id}_${invoice.customerName}_${fmtSize.toUpperCase()}.pdf`,
         { widthPx: wPx, margin: fmtSize === 'a4' ? 8 : 6, format: fmtSize },
         buildA4A5InvoiceFullDoc(invoice, fmtSize)
       );
     });
     document.getElementById('btn-receipt-copy').addEventListener('click', () => copyToClipboard(waText));
+    const btnDraftConfirm = document.getElementById('btn-draft-confirm-sale');
+    if (btnDraftConfirm) {
+      btnDraftConfirm.addEventListener('click', () => {
+        closeModal();
+        completeSale(invoice.total, invoice.subtotal, invoice.discount, invoice.deliveryFee);
+      });
+    }
   }
 
   // ==================== 1B. HOLD CARTS, JOB ORDERS & QUOTATIONS ====================
