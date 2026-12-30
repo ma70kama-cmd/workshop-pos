@@ -456,7 +456,8 @@
         soundEnabled: true,
         showTodayStrip: true,
         cartRepeatMode: 'merge',
-        sidebarCollapsed: false
+        sidebarCollapsed: false,
+        whatsappMode: 'web'
       },
       auth: {
         role: 'manager',
@@ -551,6 +552,7 @@
           if (typeof parsed.settings.showTodayStrip !== 'boolean') parsed.settings.showTodayStrip = true;
           if (parsed.settings.cartRepeatMode !== 'separate' && parsed.settings.cartRepeatMode !== 'merge') parsed.settings.cartRepeatMode = 'merge';
           if (typeof parsed.settings.sidebarCollapsed !== 'boolean') parsed.settings.sidebarCollapsed = false;
+          if (parsed.settings.whatsappMode !== 'desktop' && parsed.settings.whatsappMode !== 'web') parsed.settings.whatsappMode = 'web';
           if (!Array.isArray(parsed.jobOrders)) parsed.jobOrders = [];
           if (!Array.isArray(parsed.quotations)) parsed.quotations = [];
           if (!Array.isArray(parsed.heldCarts)) parsed.heldCarts = [];
@@ -672,10 +674,49 @@
 
   function buildWhatsAppUrl(phone, message) {
     const cleanPhone = normalizeWhatsAppPhone(phone);
+    const enc = encodeURIComponent(message || '');
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const mode = (state && state.settings && state.settings.whatsappMode) || 'web';
+    if (mode === 'desktop') {
+      return cleanPhone
+        ? `whatsapp://send?phone=${cleanPhone}&text=${enc}`
+        : `whatsapp://send?text=${enc}`;
+    }
+    const base = isMobile ? 'https://api.whatsapp.com/send' : 'https://web.whatsapp.com/send';
     return cleanPhone
-      ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`
-      : `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+      ? `${base}?phone=${cleanPhone}&text=${enc}`
+      : `${base}?text=${enc}`;
   }
+
+  let _waSharedWin = null;
+  function openWhatsAppUrl(url) {
+    if (!url) return;
+    if (url.startsWith('whatsapp://')) {
+      window.location.href = url;
+      return;
+    }
+    try {
+      if (_waSharedWin && !_waSharedWin.closed) {
+        _waSharedWin.location.href = url;
+        _waSharedWin.focus();
+      } else {
+        _waSharedWin = window.open(url, 'workshop_pos_wa_tab');
+        if (_waSharedWin && typeof _waSharedWin.focus === 'function') _waSharedWin.focus();
+      }
+    } catch (e) {
+      const w = window.open(url, 'workshop_pos_wa_tab');
+      if (w && typeof w.focus === 'function') w.focus();
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a[data-wa-link]') : null;
+    if (!a) return;
+    const href = a.getAttribute('href');
+    if (!href) return;
+    e.preventDefault();
+    openWhatsAppUrl(href);
+  });
 
   function getCategoryColor(catName) {
     const catPalette = ['#059669', '#4f46e5', '#d97706', '#0284c7', '#e11d48', '#7c3aed', '#0d9488'];
@@ -3507,7 +3548,7 @@
 
     const footerHtml = `
       ${invoice.isDraft ? `<button id="btn-draft-confirm-sale" type="button" class="px-4 py-2 rounded-xl btn-accent text-xs font-extrabold shadow-sm flex items-center gap-1.5"><i data-lucide="check-circle-2" class="w-4 h-4"></i> إتمام وتسجيل الفاتورة</button>` : ''}
-      <a id="btn-receipt-wa" href="${waUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+      <a id="btn-receipt-wa" data-wa-link="1" href="${waUrl}" target="workshop_pos_wa_tab" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
         <i data-lucide="message-circle" class="w-4 h-4"></i> فتح واتساب
       </a>
       <button id="btn-receipt-copy" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold flex items-center gap-1.5">
@@ -3796,7 +3837,7 @@
                     ${Object.entries(jobStages).map(([k, v]) => `<option value="${k}" ${j.status === k ? 'selected' : ''}>${v.label}</option>`).join('')}
                   </select>
                   <div class="flex items-center gap-1.5">
-                    <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1">
+                    <a data-wa-link="1" href="${waUrl}" target="workshop_pos_wa_tab" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1">
                       <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> إشعار جاهزية
                     </a>
                     ${j.items && j.items.length ? `<button data-job-to-pos="${j.id}" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-bold">للفاتورة</button>` : ''}
@@ -3851,7 +3892,7 @@
                 <div class="flex items-center gap-1.5 flex-wrap pt-1">
                   <button data-qt-to-pos="${q.id}" class="px-3 py-1.5 rounded-lg btn-accent text-xs font-bold">تحويل لفاتورة</button>
                   <button data-qt-print="${q.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">طباعة A4</button>
-                  <a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> واتساب</a>
+                  <a data-wa-link="1" href="${waUrl}" target="workshop_pos_wa_tab" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> واتساب</a>
                   <button data-del-qt="${q.id}" class="p-1.5 rounded-lg bg-rose-50 text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                 </div>
               </div>
@@ -3961,7 +4002,7 @@
                               <i data-lucide="trash-2" class="w-4 h-4"></i>
                             </button>
                           ` : ''}
-                          <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="فتح واتساب">
+                          <a data-wa-link="1" href="${waLink}" target="workshop_pos_wa_tab" class="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="فتح واتساب">
                             <i data-lucide="message-circle" class="w-4 h-4"></i>
                           </a>
                         </div>
@@ -4052,7 +4093,7 @@
           <div class="flex justify-between pt-1.5 border-t border-emerald-200"><span>باقي الحساب:</span><strong class="${c.debt > 0 ? 'text-rose-600' : 'text-emerald-700'} text-sm">${c.debt > 0 ? fmt(c.debt) : 'خالص (0)'}</strong></div>
         </div>
         <div class="flex gap-2">
-          <a id="btn-wa-pay-receipt" href="${waPayUrl}" target="_blank" rel="noopener" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-center inline-flex items-center justify-center gap-1.5">
+          <a id="btn-wa-pay-receipt" data-wa-link="1" href="${waPayUrl}" target="workshop_pos_wa_tab" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-center inline-flex items-center justify-center gap-1.5">
             <i data-lucide="message-circle" class="w-4 h-4"></i> إرسال واتساب للعميل
           </a>
           <button type="button" id="btn-close-pay-done" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">إغلاق</button>
@@ -4244,7 +4285,7 @@
       </div>
     `;
     const footer = `
-      <a id="btn-stmt-wa" href="${waUrl}" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
+      <a id="btn-stmt-wa" data-wa-link="1" href="${waUrl}" target="workshop_pos_wa_tab" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
         <i data-lucide="message-circle" class="w-4 h-4"></i> واتساب
       </a>
       <button id="btn-stmt-copy" class="px-3 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold flex items-center gap-1.5">
@@ -6820,6 +6861,13 @@
                   <input id="set-show-qr" type="checkbox" ${state.settings.showQrOnReceipt ? 'checked' : ''} class="w-4 h-4 accent-emerald-600" />
                   <span>طباعة QR Code أسفل الفاتورة</span>
                 </label>
+                <div class="pt-1 border-t border-slate-200/70">
+                  <label class="block text-xs font-bold mb-1">طريقة فتح واتساب عند إرسال الفواتير</label>
+                  <select id="set-wa-mode" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white font-bold">
+                    <option value="web" ${state.settings.whatsappMode !== 'desktop' ? 'selected' : ''}>واتساب ويب في نفس التاب (بدون فتح نوافذ جديدة)</option>
+                    <option value="desktop" ${state.settings.whatsappMode === 'desktop' ? 'selected' : ''}>تطبيق واتساب على الكمبيوتر مباشرة (بدون فتح متصفح)</option>
+                  </select>
+                </div>
               </div>
               <div class="sm:col-span-2"><label class="block text-xs font-bold mb-1">ملاحظة أسفل الفاتورة</label><input id="set-footer" value="${esc(state.settings.footerNote)}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" /></div>
             </div>
@@ -7033,6 +7081,8 @@
         state.settings.laserMinuteRate = Math.max(0, Number(document.getElementById('set-laser-rate').value) || 0);
         state.settings.qrLink = document.getElementById('set-qr-link').value.trim();
         state.settings.showQrOnReceipt = document.getElementById('set-show-qr').checked;
+        const waModeEl = document.getElementById('set-wa-mode');
+        if (waModeEl) state.settings.whatsappMode = waModeEl.value === 'desktop' ? 'desktop' : 'web';
         saveState(); renderAll(); showToast('تم حفظ إعدادات الورشة بنجاح', 'success');
       });
     }
